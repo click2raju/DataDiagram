@@ -1,0 +1,3244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DataDiagram — Interactive Structured Data Visualizer</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg-canvas: #f8fafc;
+      --dot-color: #cbd5e1;
+      --edge-color: #cbd5e1;
+      --edge-hover: #6366f1;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #ffffff;
+      color: #1e293b;
+      user-select: none;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* Dot Grid Canvas Pattern */
+    .canvas-dot-bg {
+      background-color: var(--bg-canvas);
+      background-image: radial-gradient(var(--dot-color) 1.25px, transparent 1.25px);
+      background-size: 20px 20px;
+    }
+
+    /* Code Editor Styling with Line Highlight Backdrop */
+    .editor-wrapper {
+      position: relative;
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .line-numbers {
+      width: 48px;
+      padding: 14px 0;
+      text-align: right;
+      background: #fcfcfd;
+      border-right: 1px solid #f1f5f9;
+      color: #94a3b8;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
+      line-height: 20px;
+      overflow: hidden;
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .line-num-item {
+      padding-right: 10px;
+      height: 20px;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .line-num-item.highlighted {
+      background-color: #dbeafe;
+      color: #2563eb;
+      font-weight: 600;
+    }
+
+    .editor-scroll-area {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .editor-highlight-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 14px 0;
+      pointer-events: none;
+      z-index: 1;
+      will-change: transform;
+    }
+
+    .editor-highlight-line {
+      height: 20px;
+      width: 100%;
+      background-color: transparent;
+      transition: background-color 0.15s ease;
+    }
+
+    .editor-highlight-line.highlighted {
+      background-color: rgba(219, 234, 254, 0.72);
+    }
+
+    .code-textarea {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      border: none;
+      outline: none;
+      resize: none;
+      padding: 14px 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
+      line-height: 20px;
+      color: #1e293b;
+      background: transparent;
+      white-space: pre;
+      overflow: auto;
+      tab-size: 2;
+      user-select: text;
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* Diagram Node Card Styling */
+    .diagram-node {
+      position: absolute;
+      min-width: 170px;
+      max-width: 310px;
+      background: #ffffff;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 10px;
+      box-shadow: 0 2px 6px -1px rgba(15, 23, 42, 0.05), 0 1px 3px -1px rgba(15, 23, 42, 0.03);
+      transition: box-shadow 0.18s ease, border-color 0.18s ease, opacity 0.2s ease, filter 0.2s ease;
+      cursor: grab;
+      z-index: 10;
+    }
+
+    .diagram-node:hover {
+      border-color: #cbd5e1;
+      box-shadow: 0 8px 18px -3px rgba(15, 23, 42, 0.08), 0 4px 6px -2px rgba(15, 23, 42, 0.04);
+      z-index: 20;
+    }
+
+    .diagram-node.dragging {
+      cursor: grabbing;
+      box-shadow: 0 14px 28px -5px rgba(15, 23, 42, 0.14);
+      z-index: 50;
+      transition: none;
+    }
+
+    .diagram-node.selected {
+      border-color: #6366f1;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22), 0 10px 22px -4px rgba(15, 23, 42, 0.1);
+      z-index: 35;
+      opacity: 1 !important;
+    }
+
+    .diagram-node.focused-related {
+      opacity: 1 !important;
+      z-index: 22;
+    }
+
+    .diagram-node.dimmed {
+      opacity: 0.34;
+    }
+
+    .diagram-node.dimmed:hover {
+      opacity: 0.85;
+    }
+
+    .diagram-node.search-match {
+      border-color: #f59e0b;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.35);
+      z-index: 35;
+      opacity: 1 !important;
+    }
+
+    .node-header {
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      border-top-left-radius: 8.5px;
+      border-top-right-radius: 8.5px;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .node-row {
+      position: relative;
+      padding: 5.5px 12px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px;
+      line-height: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+
+    .node-row:last-child {
+      border-bottom: none;
+      border-bottom-left-radius: 8.5px;
+      border-bottom-right-radius: 8.5px;
+    }
+
+    .node-row:hover {
+      background-color: #f8fafc;
+    }
+
+    /* Collapse / Expand Toggle Port on Node Row */
+    .port-toggle {
+      position: absolute;
+      right: -8px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 15px;
+      height: 15px;
+      border-radius: 9999px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      color: #64748b;
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 25;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+      transition: all 0.12s ease;
+    }
+
+    .port-toggle:hover {
+      border-color: #6366f1;
+      color: #6366f1;
+      transform: translateY(-50%) scale(1.15);
+    }
+
+    /* Floating Node Action Toolbar (Matching Screenshot 3) */
+    .node-action-toolbar {
+      position: absolute;
+      z-index: 60;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -2px rgba(15, 23, 42, 0.05);
+      padding: 4px 6px;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      transform: translate(-50%, -100%);
+      margin-top: -10px;
+      animation: popIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes popIn {
+      from {
+        opacity: 0;
+        transform: translate(-50%, -92%) scale(0.95);
+      }
+      to {
+        opacity: 1;
+        transform: translate(-50%, -100%) scale(1);
+      }
+    }
+
+    .node-toolbar-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: #334155;
+      transition: background-color 0.12s ease, color 0.12s ease;
+      white-space: nowrap;
+    }
+
+    .node-toolbar-btn:hover {
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+
+    /* Selection Marquee Box */
+    .selection-box {
+      position: absolute;
+      border: 1.5px solid #6366f1;
+      background: rgba(99, 102, 241, 0.08);
+      pointer-events: none;
+      z-index: 100;
+      border-radius: 4px;
+    }
+
+    /* Resizer Handle */
+    .split-resizer {
+      width: 5px;
+      background: #f1f5f9;
+      border-left: 1px solid #e2e8f0;
+      border-right: 1px solid #e2e8f0;
+      cursor: col-resize;
+      transition: background 0.15s;
+      flex-shrink: 0;
+      z-index: 30;
+    }
+    .split-resizer:hover, .split-resizer.active {
+      background: #cbd5e1;
+    }
+
+    /* Floating Toolbar Button */
+    .tool-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      color: #475569;
+      transition: all 0.12s ease;
+    }
+    .tool-btn:hover {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    .tool-btn.active {
+      background: #eef2ff;
+      color: #4f46e5;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col">
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="h-12 bg-white border-b border-slate-200 px-3 flex items-center justify-between flex-shrink-0 z-40">
+    <!-- Left: Brand + Document Tabs -->
+    <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+      <!-- App Logo -->
+      <div class="flex items-center gap-2 pr-2 select-none">
+        <div class="w-7 h-7 rounded-lg bg-gradient-to-tr from-indigo-500 via-purple-500 to-amber-400 p-[2px] shadow-sm">
+          <div class="w-full h-full bg-white rounded-[6px] flex items-center justify-center">
+            <svg class="w-4 h-4 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <rect x="3" y="4" width="6" height="6" rx="1.5" class="text-purple-500" stroke="currentColor"/>
+              <rect x="15" y="3" width="6" height="5" rx="1.5" class="text-emerald-500" stroke="currentColor"/>
+              <rect x="15" y="15" width="6" height="6" rx="1.5" class="text-amber-500" stroke="currentColor"/>
+              <path d="M9 7h3v10h3M12 5.5h3" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </div>
+        </div>
+        <span class="font-bold text-[15px] tracking-tight text-slate-800">DataDiagram</span>
+      </div>
+
+      <div class="h-5 w-[1px] bg-slate-200 mx-1"></div>
+
+      <!-- Tabs Container -->
+      <div id="tabsContainer" class="flex items-center gap-1.5"></div>
+
+      <!-- New Tab Button -->
+      <button id="addTabBtn" title="New Document Tab" class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Right: Global Diagram Actions -->
+    <div class="flex items-center gap-2">
+      <!-- Search Input -->
+      <div class="relative hidden sm:flex items-center">
+        <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+        </svg>
+        <input id="searchInput" type="text" placeholder="Search keys or values..." class="pl-8 pr-7 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg w-44 focus:w-56 focus:bg-white focus:border-indigo-400 focus:outline-none transition-all text-slate-700" />
+        <span id="searchCount" class="hidden absolute right-2 text-[10px] font-medium text-amber-600 bg-amber-50 px-1 rounded">0</span>
+      </div>
+
+      <!-- Sample Presets Dropdown -->
+      <div class="relative">
+        <button id="samplesBtn" class="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 flex items-center gap-1.5 shadow-2xs transition">
+          <svg class="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/>
+          </svg>
+          <span>Samples</span>
+        </button>
+        <div id="samplesMenu" class="hidden absolute right-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-50 text-xs">
+          <div class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Load Sample Dataset</div>
+          <button data-sample="fruits" class="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between">
+            <span class="font-medium text-slate-700">Fruits Catalog</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 font-mono">JSON</span>
+          </button>
+          <button data-sample="ecommerce" class="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between">
+            <span class="font-medium text-slate-700">Order & User Graph</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 font-mono">JSON</span>
+          </button>
+          <button data-sample="xml" class="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between">
+            <span class="font-medium text-slate-700">Library Catalog</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-mono">XML</span>
+          </button>
+          <button data-sample="yaml" class="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between">
+            <span class="font-medium text-slate-700">Kubernetes Deployment</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-mono">YAML</span>
+          </button>
+          <button data-sample="csv" class="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between">
+            <span class="font-medium text-slate-700">Team Directory</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-mono">CSV</span>
+          </button>
+          <button data-sample="jsonl" class="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between">
+            <span class="font-medium text-slate-700">Event Stream Logs</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 font-mono">JSONL</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Expand / Collapse All -->
+      <button id="toggleAllBtn" title="Expand or Collapse All Nodes" class="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 flex items-center gap-1.5 transition">
+        <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/>
+        </svg>
+        <span class="hidden md:inline" id="toggleAllLabel">Collapse All</span>
+      </button>
+
+      <!-- Export Dropdown -->
+      <div class="relative">
+        <button id="exportBtn" class="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 flex items-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/>
+          </svg>
+          <span>Export</span>
+        </button>
+        <div id="exportMenu" class="hidden absolute right-0 mt-1.5 w-48 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-50 text-xs">
+          <button id="exportSvgBtn" class="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700">
+            <span class="font-mono text-[10px] px-1.5 py-0.5 bg-slate-100 rounded">SVG</span>
+            <span>Export Vector Diagram</span>
+          </button>
+          <button id="exportPngBtn" class="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700">
+            <span class="font-mono text-[10px] px-1.5 py-0.5 bg-slate-100 rounded">PNG</span>
+            <span>Export High-Res Image</span>
+          </button>
+          <div class="my-1 border-t border-slate-100"></div>
+          <button id="downloadAppBtn" class="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-indigo-600 font-medium">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+            <span>Save App Offline (.html)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN SPLIT WORKSPACE -->
+  <main class="flex-1 flex overflow-hidden relative">
+    
+    <!-- LEFT PANE: CODE EDITOR -->
+    <section id="editorPane" class="flex flex-col bg-white border-r border-slate-200" style="width: 31%; min-width: 240px; max-width: 65%;">
+      <!-- Editor Top Mini-Bar -->
+      <div class="h-8 px-3 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between text-[11px] text-slate-500 flex-shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="font-medium text-slate-600">Input Data</span>
+          <span id="nodeStatsBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-600 font-mono">0 nodes</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="formatCodeBtn" title="Format / Prettify Code" class="px-2 py-0.5 rounded hover:bg-slate-200/70 text-slate-600 font-medium transition">
+            Format
+          </button>
+          <button id="clearCodeBtn" title="Clear Editor" class="px-2 py-0.5 rounded hover:bg-slate-200/70 text-slate-500 transition">
+            Clear
+          </button>
+        </div>
+      </div>
+
+      <!-- Line Numbers + Highlight Layer + Textarea -->
+      <div class="editor-wrapper">
+        <div id="lineNumbers" class="line-numbers">
+          <div class="line-num-item">1</div>
+        </div>
+        <div class="editor-scroll-area">
+          <div id="editorHighlightLayer" class="editor-highlight-layer"></div>
+          <textarea id="codeEditor" class="code-textarea" spellcheck="false" placeholder="Paste JSON, XML, YAML, CSV, or JSONL here..."></textarea>
+        </div>
+      </div>
+
+      <!-- Error Diagnostic Banner (Hidden when valid) -->
+      <div id="errorBanner" class="hidden px-3 py-2 bg-rose-50 border-t border-rose-200 text-rose-700 text-xs flex items-start gap-2 flex-shrink-0">
+        <svg class="w-4 h-4 text-rose-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        <div class="flex-1 font-mono text-[11px] leading-snug break-words" id="errorText">Syntax Error</div>
+      </div>
+
+      <!-- Editor Bottom Status & Format Selector Bar -->
+      <div class="h-9 px-3 bg-white border-t border-slate-200 flex items-center justify-between flex-shrink-0 relative">
+        <!-- Validation Status Icon -->
+        <div class="flex items-center gap-2">
+          <span id="statusValidIcon" class="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center" title="Valid Syntax">
+            <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+            </svg>
+          </span>
+          <span id="statusInvalidIcon" class="hidden w-4 h-4 rounded-full bg-rose-500 text-white flex items-center justify-center" title="Syntax Error">
+            <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </span>
+          <span id="cursorPosText" class="text-[11px] text-slate-400 font-mono">Ln 1, Col 1</span>
+        </div>
+
+        <!-- Format Selector Dropdown (Matching Screenshot 2) -->
+        <div class="relative">
+          <button id="formatSelectorBtn" class="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold text-indigo-600 hover:bg-indigo-50 transition">
+            <span id="currentFormatLabel">JSON</span>
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+            </svg>
+          </button>
+
+          <!-- Format Popover Menu -->
+          <div id="formatDropdownMenu" class="hidden absolute bottom-9 right-0 w-40 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-50 text-xs">
+            <button data-format="JSON" class="format-option w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center justify-between">
+              <span class="flex items-center gap-2 font-medium text-slate-700">
+                <span class="font-mono text-indigo-500 font-bold w-4 text-center">{}</span> JSON
+              </span>
+              <span class="check-mark text-indigo-600 font-bold">✓</span>
+            </button>
+            <button data-format="YAML" class="format-option w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center justify-between">
+              <span class="flex items-center gap-2 font-medium text-slate-700">
+                <span class="font-mono text-emerald-600 font-bold w-4 text-center">Y</span> YAML
+              </span>
+              <span class="check-mark hidden text-indigo-600 font-bold">✓</span>
+            </button>
+            <button data-format="XML" class="format-option w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center justify-between">
+              <span class="flex items-center gap-2 font-medium text-slate-700">
+                <span class="font-mono text-amber-600 font-bold w-4 text-center">&lt;/&gt;</span> XML
+              </span>
+              <span class="check-mark hidden text-indigo-600 font-bold">✓</span>
+            </button>
+            <button data-format="CSV" class="format-option w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center justify-between">
+              <span class="flex items-center gap-2 font-medium text-slate-700">
+                <span class="font-mono text-purple-600 font-bold w-4 text-center">⊞</span> CSV
+              </span>
+              <span class="check-mark hidden text-indigo-600 font-bold">✓</span>
+            </button>
+            <button data-format="JSONL" class="format-option w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center justify-between">
+              <span class="flex items-center gap-2 font-medium text-slate-700">
+                <span class="font-mono text-sky-600 font-bold w-4 text-center">≡</span> JSONL
+              </span>
+              <span class="check-mark hidden text-indigo-600 font-bold">✓</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DRAGGABLE VERTICAL RESIZER -->
+    <div id="splitResizer" class="split-resizer" title="Drag to resize editor"></div>
+
+    <!-- RIGHT PANE: INTERACTIVE DIAGRAM CANVAS -->
+    <section id="canvasViewport" class="flex-1 relative overflow-hidden canvas-dot-bg cursor-grab">
+      
+      <!-- Top-Left Keyboard Shortcut Hints (Matching Screenshot 2) -->
+      <div class="absolute top-3 left-3 z-20 pointer-events-none flex flex-col gap-1.5 text-[11px] text-slate-500">
+        <div class="flex items-center gap-1.5">
+          <kbd class="px-1.5 py-0.5 bg-white/90 border border-slate-200 rounded text-[10px] font-semibold text-slate-600 shadow-2xs">Shift</kbd>
+          <span>click adds to the selection</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <kbd class="px-1.5 py-0.5 bg-white/90 border border-slate-200 rounded text-[10px] font-semibold text-slate-600 shadow-2xs">Shift</kbd>
+          <span>drag selects with a box</span>
+        </div>
+      </div>
+
+      <!-- Large Payload Protection Banner -->
+      <div id="largePayloadBanner" class="hidden absolute top-3 right-3 z-30 bg-amber-50/95 backdrop-blur border border-amber-200 text-amber-800 px-3 py-2 rounded-xl shadow-sm text-xs flex items-center gap-2.5 max-w-md">
+        <svg class="w-4 h-4 text-amber-500 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <div class="flex-1">
+          <span class="font-semibold">Large dataset detected:</span> Deep nodes auto-collapsed for smooth performance. Click <span class="font-mono font-bold">+</span> on any node to inspect.
+        </div>
+        <button id="dismissBannerBtn" class="text-amber-500 hover:text-amber-800 font-bold px-1">✕</button>
+      </div>
+
+      <!-- Empty Canvas State (Shown when editor is cleared) -->
+      <div id="emptyCanvasState" class="hidden absolute inset-0 z-20 flex flex-col items-center justify-center pointer-events-none px-6 text-center">
+        <div class="bg-white/95 backdrop-blur border border-slate-200/90 rounded-2xl shadow-sm p-6 max-w-sm pointer-events-auto">
+          <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-3">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+          </div>
+          <h3 class="text-sm font-semibold text-slate-800 mb-1">Canvas is Ready</h3>
+          <p class="text-xs text-slate-500 leading-relaxed mb-4">
+            Paste any <strong>JSON</strong>, <strong>XML</strong>, <strong>YAML</strong>, <strong>CSV</strong>, or <strong>JSONL</strong> data into the left editor to generate an interactive object diagram automatically.
+          </p>
+          <div class="flex items-center justify-center gap-2">
+            <button id="emptyLoadSampleBtn" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700 transition shadow-2xs">
+              Load Fruits Sample
+            </button>
+            <button id="emptyPasteBtn" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-medium hover:bg-slate-200 transition">
+              Focus Editor
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Transformable World Container (Holds SVG Edges + HTML Nodes + Node Action Toolbar) -->
+      <div id="canvasWorld" class="absolute top-0 left-0 origin-top-left will-change-transform">
+        <!-- SVG Layer for Smooth Orthogonal Curved Connectors -->
+        <svg id="edgesLayer" class="overflow-visible pointer-events-none" style="position: absolute; top: 0; left: 0; width: 1px; height: 1px;"></svg>
+        <!-- HTML Layer for Crisp Interactive Cards -->
+        <div id="nodesLayer" style="position: absolute; top: 0; left: 0;"></div>
+
+        <!-- Floating Node Action Toolbar (Matching Screenshot 3) -->
+        <div id="nodeActionToolbar" class="node-action-toolbar hidden">
+          <button id="nodeEditBtn" class="node-toolbar-btn" title="Edit Object Fields">
+            <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
+            </svg>
+            <span>Edit</span>
+          </button>
+          <div class="h-4 w-[1px] bg-slate-200"></div>
+          <button id="nodeInsertBtn" class="node-toolbar-btn" title="Insert Child Property or Item">
+            <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+            </svg>
+            <span>Insert</span>
+            <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+            </svg>
+          </button>
+          <div class="h-4 w-[1px] bg-slate-200"></div>
+          <div class="relative">
+            <button id="nodeMoreBtn" class="node-toolbar-btn px-2" title="More Actions">
+              <svg class="w-4 h-4 text-slate-600" fill="currentColor" viewBox="0 0 24 24">
+                <circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/>
+              </svg>
+            </button>
+            <div id="nodeMoreMenu" class="hidden absolute right-0 top-9 w-44 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-50 text-xs">
+              <button id="nodeCopyPathBtn" class="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-700 flex items-center gap-2">
+                <span class="font-mono text-[10px] text-indigo-600">$.</span>
+                <span>Copy Object Path</span>
+              </button>
+              <button id="nodeCopyJsonBtn" class="w-full text-left px-3 py-1.5 hover:bg-slate-50 text-slate-700 flex items-center gap-2">
+                <span class="font-mono text-[10px] text-slate-500">{}</span>
+                <span>Copy Subtree JSON</span>
+              </button>
+              <div class="my-1 border-t border-slate-100"></div>
+              <button id="nodeDeleteBtn" class="w-full text-left px-3 py-1.5 hover:bg-rose-50 text-rose-600 flex items-center gap-2 font-medium">
+                <span>Delete Object</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Selection Marquee Rectangle -->
+      <div id="selectionBox" class="selection-box hidden"></div>
+
+      <!-- Bottom Floating Control Toolbar (Matching Screenshots) -->
+      <div class="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 bg-white/95 backdrop-blur border border-slate-200/90 rounded-xl shadow-lg px-2 py-1 flex items-center gap-1">
+        <button id="fitViewBtn" class="tool-btn" title="Fit Diagram to Screen">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/>
+          </svg>
+        </button>
+        <button id="resetLayoutBtn" class="tool-btn" title="Auto-Arrange / Reset Layout">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4M17.5 10v4"/>
+          </svg>
+        </button>
+        <div class="h-4 w-[1px] bg-slate-200 mx-0.5"></div>
+        <button id="zoomOutBtn" class="tool-btn" title="Zoom Out">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" d="M5 12h14"/>
+          </svg>
+        </button>
+        <span id="zoomLevelText" class="text-[11px] font-mono font-medium text-slate-600 px-1.5 min-w-[44px] text-center select-none">100%</span>
+        <button id="zoomInBtn" class="tool-btn" title="Zoom In">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" d="M12 5v14M5 12h14"/>
+          </svg>
+        </button>
+        <div class="h-4 w-[1px] bg-slate-200 mx-0.5"></div>
+        <button id="toggleGridBtn" class="tool-btn active" title="Toggle Dot Grid">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="5" cy="5" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="19" cy="5" r="1"/>
+            <circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>
+            <circle cx="5" cy="19" r="1"/><circle cx="12" cy="19" r="1"/><circle cx="19" cy="19" r="1"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Toast Notification -->
+      <div id="toast" class="hidden fixed bottom-16 right-5 bg-slate-800 text-white text-xs font-medium px-3.5 py-2 rounded-lg shadow-lg z-50 transition-opacity"></div>
+
+      <!-- Modal Dialog for Editing / Inserting Object Data -->
+      <div id="nodeModalOverlay" class="hidden fixed inset-0 bg-slate-900/35 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+            <h3 id="nodeModalTitle" class="text-xs font-bold uppercase tracking-wider text-slate-700">Edit Object</h3>
+            <button id="nodeModalCloseBtn" class="text-slate-400 hover:text-slate-700 text-sm font-bold px-1">✕</button>
+          </div>
+          <div class="p-4 space-y-3">
+            <div id="nodeModalKeyGroup" class="hidden">
+              <label class="block text-xs font-medium text-slate-600 mb-1">Property Key</label>
+              <input id="nodeModalKeyInput" type="text" placeholder="e.g., origin" class="w-full px-3 py-1.5 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label id="nodeModalValueLabel" class="block text-xs font-medium text-slate-600 mb-1">JSON Value</label>
+              <textarea id="nodeModalValueInput" rows="7" class="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 leading-relaxed" spellcheck="false"></textarea>
+            </div>
+            <div id="nodeModalError" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5 font-mono"></div>
+          </div>
+          <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+            <button id="nodeModalCancelBtn" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200/70 transition">Cancel</button>
+            <button id="nodeModalSaveBtn" class="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 transition shadow-2xs">Apply Changes</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    /**
+     * ============================================================================
+     * DATADIAGRAM — SELF-CONTAINED PARSERS, LINE-SPAN TRACKER & INTERACTIVE GRAPH
+     * ============================================================================
+     */
+
+    // 1. SAMPLE DATASETS (Pre-populated with exact Fruits dataset from screenshots)
+    const SAMPLES = {
+      fruits: {
+        name: 'Fruits',
+        format: 'JSON',
+        content: JSON.stringify({
+          fruits: [
+            {
+              name: "Apple",
+              color: "#FF0000",
+              details: {
+                type: "Pome",
+                season: "Fall"
+              },
+              nutrients: {
+                calories: 52,
+                fiber: "2.4g",
+                vitaminC: "4.6mg"
+              }
+            },
+            {
+              name: "Banana",
+              color: "#FFFF00",
+              details: {
+                type: "Berry",
+                season: "Year-round"
+              },
+              nutrients: {
+                calories: 89,
+                fiber: "2.6g",
+                potassium: "358mg"
+              }
+            },
+            {
+              name: "Orange",
+              color: "#FFA500",
+              details: {
+                type: "Citrus",
+                season: "Winter"
+              },
+              nutrients: {
+                calories: 47,
+                fiber: 2.4,
+                vitaminC: "53.2mg"
+              }
+            }
+          ]
+        }, null, 2)
+      },
+      ecommerce: {
+        name: 'Untitled-1',
+        format: 'JSON',
+        content: JSON.stringify({
+          orderId: "ORD-2026-8841",
+          status: "shipped",
+          priority: true,
+          customer: {
+            id: "USR-409",
+            name: "Elena Rostova",
+            tier: "Platinum",
+            themeAccent: "#6366F1"
+          },
+          items: [
+            { sku: "KB-90", title: "Mechanical Keyboard", qty: 1, price: 149.99 },
+            { sku: "MS-22", title: "Wireless Ergonomic Mouse", qty: 2, price: 79.50 }
+          ],
+          shipping: {
+            carrier: "DHL Express",
+            tracking: "1Z999AA10123456784",
+            estimatedDays: 2
+          }
+        }, null, 2)
+      },
+      xml: {
+        name: 'Catalog.xml',
+        format: 'XML',
+        content: `<?xml version="1.0" encoding="UTF-8"?>
+<library name="City Central Archive" open="true">
+  <book id="bk101" category="Fiction">
+    <title>The Glass Bead Game</title>
+    <author>Hermann Hesse</author>
+    <year>1943</year>
+    <coverColor>#3B82F6</coverColor>
+  </book>
+  <book id="bk102" category="Science">
+    <title>Cosmos</title>
+    <author>Carl Sagan</author>
+    <year>1980</year>
+    <coverColor>#10B981</coverColor>
+  </book>
+</library>`
+      },
+      yaml: {
+        name: 'Deploy.yaml',
+        format: 'YAML',
+        content: `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: datadiagram-engine
+  labels:
+    app: visualizer
+    tier: frontend
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    maxSurge: 1
+  template:
+    spec:
+      containers:
+        - name: web-ui
+          image: datadiagram/ui:2.4.0
+          port: 8080
+          healthy: true`
+      },
+      csv: {
+        name: 'Team.csv',
+        format: 'CSV',
+        content: `id,name,role,department,badgeColor,active
+101,Sarah Jenkins,Staff Architect,Engineering,#8B5CF6,true
+102,Marcus Vance,Product Designer,Design,#EC4899,true
+103,David Chen,Data Engineer,Analytics,#14B8A6,false
+104,Priya Nair,Security Lead,Infrastructure,#F59E0B,true`
+      },
+      jsonl: {
+        name: 'Events.jsonl',
+        format: 'JSONL',
+        content: `{"event":"page_view","user":"u_12","durationMs":420,"status":200}
+{"event":"parse_diagram","user":"u_12","format":"JSON","nodes":10}
+{"event":"export_svg","user":"u_89","success":true,"accent":"#22C55E"}`
+      }
+    };
+
+    // 2. PASTEL HEADER PALETTE (Matching ToDiagram visual aesthetics)
+    const HEADER_THEMES = [
+      { bg: '#e9d8fd', text: '#44337a' }, // Soft Purple (arrays / items)
+      { bg: '#fed7e2', text: '#702459' }, // Soft Rose / Pink (details / root)
+      { bg: '#c6f6d5', text: '#22543d' }, // Soft Mint Green (nutrients)
+      { bg: '#feebc8', text: '#7b341e' }, // Soft Warm Peach / Sand
+      { bg: '#bee3f8', text: '#2a4365' }, // Soft Sky Blue
+      { bg: '#e2e8f0', text: '#1e293b' }  // Soft Slate
+    ];
+
+    function getHeaderTheme(title, depth, indexHint = 0) {
+      const lower = String(title).toLowerCase();
+      if (lower.includes('nutrient')) return HEADER_THEMES[2]; // Green
+      if (lower.includes('detail')) return depth % 2 === 0 ? HEADER_THEMES[3] : HEADER_THEMES[1];
+      if (/\[\d+\]$/.test(title)) return HEADER_THEMES[0]; // Purple for array elements like fruits[0]
+      if (depth === 0) return { bg: '#e2d5e7', text: '#3b2d42' }; // Muted Mauve/Rose for root
+      return HEADER_THEMES[(depth + indexHint) % HEADER_THEMES.length];
+    }
+
+    // 3. APPLICATION STATE
+    const state = {
+      tabs: [
+        {
+          id: 'tab-1',
+          title: SAMPLES.fruits.name,
+          format: SAMPLES.fruits.format,
+          content: SAMPLES.fruits.content,
+          collapsedIds: new Set(),
+          customPositions: new Map(), // nodeId -> {x, y}
+          transform: { x: 80, y: 80, scale: 1 }
+        },
+        {
+          id: 'tab-2',
+          title: SAMPLES.ecommerce.name,
+          format: SAMPLES.ecommerce.format,
+          content: SAMPLES.ecommerce.content,
+          collapsedIds: new Set(),
+          customPositions: new Map(),
+          transform: { x: 80, y: 80, scale: 1 }
+        }
+      ],
+      activeTabId: 'tab-1',
+      nodes: [],          // Flat array of visible rendered node objects
+      edges: [],          // Flat array of visible edges
+      nodeMap: new Map(), // id -> node
+      selectedIds: new Set(),
+      highlightedLineRange: null, // { startLine: number, endLine: number }
+      searchQuery: '',
+      showGrid: true,
+      allCollapsed: false
+    };
+
+    function getActiveTab() {
+      return state.tabs.find(t => t.id === state.activeTabId) || state.tabs[0];
+    }
+
+    // 4. AUTO-FORMAT DETECTION + SELF-CONTAINED PARSERS WITH EXACT LINE-SPAN TRACKING
+    function detectDataFormat(rawText) {
+      const trimmed = rawText.trim();
+      if (!trimmed) return null;
+
+      // XML detection
+      if (trimmed.startsWith('<') && trimmed.endsWith('>')) {
+        return 'XML';
+      }
+
+      // JSON detection
+      if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+        try {
+          JSON.parse(trimmed);
+          return 'JSON';
+        } catch (_) {
+          // Could be relaxed JSON / JS object literal or JSONL
+        }
+      }
+
+      // JSONL detection (2+ lines where each non-empty line is a valid JSON object/array)
+      const nonEmptyLines = trimmed.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (nonEmptyLines.length >= 2 && nonEmptyLines.every(l => (l.startsWith('{') && l.endsWith('}')) || (l.startsWith('[') && l.endsWith(']')))) {
+        try {
+          nonEmptyLines.forEach(l => JSON.parse(l));
+          return 'JSONL';
+        } catch (_) {}
+      }
+
+      // CSV detection (has header row with commas/tabs/semicolons and consistent column counts)
+      if (nonEmptyLines.length >= 2) {
+        const firstLine = nonEmptyLines[0];
+        if (!firstLine.includes(':') && (firstLine.includes(',') || firstLine.includes('\t') || firstLine.includes(';'))) {
+          const delim = firstLine.includes('\t') ? '\t' : (firstLine.includes(',') ? ',' : ';');
+          const c0 = firstLine.split(delim).length;
+          const c1 = nonEmptyLines[1].split(delim).length;
+          if (c0 >= 2 && c0 === c1) {
+            return 'CSV';
+          }
+        }
+      }
+
+      // YAML detection (key: value pairs or - list items)
+      if (/^[\w"'-]+\s*:\s*/m.test(trimmed) || /^-\s+/m.test(trimmed)) {
+        return 'YAML';
+      }
+
+      return null;
+    }
+
+    /**
+     * Recursive-descent JSON parser that parses data AND records exact 1-based
+     * { startLine, endLine } spans for every object, array, and element path!
+     */
+    function parseJsonWithLineSpans(text) {
+      let i = 0;
+      let line = 1;
+      const len = text.length;
+      const lineSpans = new Map(); // path -> { startLine, endLine }
+
+      function skipWhitespace() {
+        while (i < len) {
+          const ch = text[i];
+          if (ch === '\n') {
+            line++;
+            i++;
+          } else if (ch === ' ' || ch === '\t' || ch === '\r') {
+            i++;
+          } else {
+            break;
+          }
+        }
+      }
+
+      function parseValue(path) {
+        skipWhitespace();
+        if (i >= len) throw new SyntaxError('Unexpected end of JSON input');
+        const ch = text[i];
+        if (ch === '{') return parseObject(path);
+        if (ch === '[') return parseArray(path);
+        if (ch === '"') return parseString();
+        if (ch === 't' && text.startsWith('true', i)) { i += 4; return true; }
+        if (ch === 'f' && text.startsWith('false', i)) { i += 5; return false; }
+        if (ch === 'n' && text.startsWith('null', i)) { i += 4; return null; }
+        if (ch === '-' || (ch >= '0' && ch <= '9')) return parseNumber();
+        throw new SyntaxError(`Unexpected token '${ch}' at line ${line}`);
+      }
+
+      function parseString() {
+        if (text[i] !== '"') throw new SyntaxError(`Expected '"' at line ${line}`);
+        i++; // skip opening quote
+        let out = '';
+        while (i < len) {
+          const ch = text[i];
+          if (ch === '"') {
+            i++;
+            return out;
+          }
+          if (ch === '\\') {
+            i++;
+            const esc = text[i];
+            if (esc === '"') out += '"';
+            else if (esc === '\\') out += '\\';
+            else if (esc === '/') out += '/';
+            else if (esc === 'b') out += '\b';
+            else if (esc === 'f') out += '\f';
+            else if (esc === 'n') out += '\n';
+            else if (esc === 'r') out += '\r';
+            else if (esc === 't') out += '\t';
+            else if (esc === 'u') {
+              const hex = text.substr(i + 1, 4);
+              out += String.fromCharCode(parseInt(hex, 16));
+              i += 4;
+            } else {
+              out += esc;
+            }
+            i++;
+          } else {
+            if (ch === '\n') line++;
+            out += ch;
+            i++;
+          }
+        }
+        throw new SyntaxError(`Unterminated string literal at line ${line}`);
+      }
+
+      function parseNumber() {
+        const start = i;
+        while (i < len && /[-+0-9.eE]/.test(text[i])) i++;
+        const numStr = text.slice(start, i);
+        const num = Number(numStr);
+        if (Number.isNaN(num)) throw new SyntaxError(`Invalid number '${numStr}' at line ${line}`);
+        return num;
+      }
+
+      function parseObject(path) {
+        const startLine = line;
+        i++; // skip '{'
+        const obj = {};
+        skipWhitespace();
+        if (text[i] === '}') {
+          i++;
+          lineSpans.set(path, { startLine, endLine: line });
+          return obj;
+        }
+        while (i < len) {
+          skipWhitespace();
+          const keyStartLine = line;
+          const key = parseString();
+          skipWhitespace();
+          if (text[i] !== ':') throw new SyntaxError(`Expected ':' after key "${key}" at line ${line}`);
+          i++; // skip ':'
+          const childPath = `${path}.${key}`;
+          const val = parseValue(childPath);
+          if (!lineSpans.has(childPath)) {
+            lineSpans.set(childPath, { startLine: keyStartLine, endLine: line });
+          } else {
+            // Extend startLine to include the key line if value started on same line
+            const existing = lineSpans.get(childPath);
+            existing.startLine = Math.min(existing.startLine, keyStartLine);
+          }
+          obj[key] = val;
+          skipWhitespace();
+          if (text[i] === ',') {
+            i++;
+            skipWhitespace();
+            if (text[i] === '}') { // Tolerate trailing comma
+              i++;
+              break;
+            }
+          } else if (text[i] === '}') {
+            i++;
+            break;
+          } else {
+            throw new SyntaxError(`Expected ',' or '}' at line ${line}`);
+          }
+        }
+        lineSpans.set(path, { startLine, endLine: line });
+        return obj;
+      }
+
+      function parseArray(path) {
+        const startLine = line;
+        i++; // skip '['
+        const arr = [];
+        skipWhitespace();
+        if (text[i] === ']') {
+          i++;
+          lineSpans.set(path, { startLine, endLine: line });
+          return arr;
+        }
+        let idx = 0;
+        while (i < len) {
+          skipWhitespace();
+          const elemStartLine = line;
+          const elemBracketPath = `${path}[${idx}]`;
+          const elemDotPath = `${path}.${idx}`;
+          const val = parseValue(elemBracketPath);
+          const span = lineSpans.get(elemBracketPath) || { startLine: elemStartLine, endLine: line };
+          lineSpans.set(elemBracketPath, span);
+          lineSpans.set(elemDotPath, span);
+          arr.push(val);
+          idx++;
+          skipWhitespace();
+          if (text[i] === ',') {
+            i++;
+            skipWhitespace();
+            if (text[i] === ']') { // Tolerate trailing comma
+              i++;
+              break;
+            }
+          } else if (text[i] === ']') {
+            i++;
+            break;
+          } else {
+            throw new SyntaxError(`Expected ',' or ']' at line ${line}`);
+          }
+        }
+        lineSpans.set(path, { startLine, endLine: line });
+        return arr;
+      }
+
+      const data = parseValue('root');
+      skipWhitespace();
+      if (i < len) {
+        throw new SyntaxError(`Unexpected trailing character '${text[i]}' at line ${line}`);
+      }
+      return { data, lineSpans };
+    }
+
+    /**
+     * Self-contained YAML parser with exact line-span tracking (supports mappings,
+     * nested objects, block sequences `- `, inline arrays/objects, comments, scalars).
+     */
+    function parseYamlWithLineSpans(text) {
+      const rawLines = text.split(/\r?\n/);
+      const tokens = [];
+      const lineSpans = new Map();
+
+      for (let idx = 0; idx < rawLines.length; idx++) {
+        const lineNo = idx + 1;
+        const raw = rawLines[idx];
+        // Strip comments outside quotes
+        let cleaned = '';
+        let inQ = null;
+        for (let c = 0; c < raw.length; c++) {
+          const ch = raw[c];
+          if ((ch === '"' || ch === "'") && raw[c - 1] !== '\\') {
+            inQ = inQ === ch ? null : (inQ || ch);
+          }
+          if (ch === '#' && !inQ && (c === 0 || /\s/.test(raw[c - 1]))) break;
+          cleaned += ch;
+        }
+        if (!cleaned.trim() || cleaned.trim() === '---' || cleaned.trim() === '...') continue;
+        const indent = cleaned.match(/^ */)[0].length;
+        tokens.push({ indent, text: cleaned.trim(), lineNo });
+      }
+
+      if (tokens.length === 0) return { data: {}, lineSpans };
+
+      let pos = 0;
+
+      function parseScalarYaml(valStr) {
+        const s = valStr.trim();
+        if (!s || s === '~' || s === 'null' || s === 'Null' || s === 'NULL') return null;
+        if (s === 'true' || s === 'True' || s === 'TRUE') return true;
+        if (s === 'false' || s === 'False' || s === 'FALSE') return false;
+        if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+          return s.slice(1, -1);
+        }
+        if ((s.startsWith('[') && s.endsWith(']')) || (s.startsWith('{') && s.endsWith('}'))) {
+          try { return JSON.parse(s); } catch (_) { return s; }
+        }
+        if (!isNaN(Number(s))) return Number(s);
+        return s;
+      }
+
+      function splitKeyVal(str) {
+        let inQ = null;
+        for (let i = 0; i < str.length; i++) {
+          const ch = str[i];
+          if ((ch === '"' || ch === "'") && str[i - 1] !== '\\') {
+            inQ = inQ === ch ? null : (inQ || ch);
+          }
+          if (ch === ':' && !inQ && (i === str.length - 1 || /\s/.test(str[i + 1]))) {
+            const k = str.slice(0, i).trim().replace(/^["']|["']$/g, '');
+            const v = str.slice(i + 1).trim();
+            return { key: k, val: v };
+          }
+        }
+        return null;
+      }
+
+      function parseBlock(minIndent, path) {
+        if (pos >= tokens.length) return {};
+        const startLine = tokens[pos].lineNo;
+        const isSeq = tokens[pos].text.startsWith('- ') || tokens[pos].text === '-';
+
+        if (isSeq) {
+          const arr = [];
+          let arrIdx = 0;
+          while (pos < tokens.length && tokens[pos].indent === minIndent && (tokens[pos].text.startsWith('- ') || tokens[pos].text === '-')) {
+            const tok = tokens[pos];
+            const itemStartLine = tok.lineNo;
+            const afterDash = tok.text === '-' ? '' : tok.text.slice(2).trim();
+            pos++;
+
+            const bracketPath = `${path}[${arrIdx}]`;
+            const dotPath = `${path}.${arrIdx}`;
+            let itemVal;
+
+            if (!afterDash) {
+              if (pos < tokens.length && tokens[pos].indent > minIndent) {
+                itemVal = parseBlock(tokens[pos].indent, bracketPath);
+              } else {
+                itemVal = null;
+              }
+            } else {
+              const kv = splitKeyVal(afterDash);
+              if (kv) {
+                // Inline mapping inside sequence item: `- name: web-ui`
+                const obj = {};
+                const subIndent = minIndent + 2;
+                const firstChildPath = `${bracketPath}.${kv.key}`;
+                if (kv.val === '') {
+                  obj[kv.key] = (pos < tokens.length && tokens[pos].indent >= subIndent)
+                    ? parseBlock(tokens[pos].indent, firstChildPath)
+                    : null;
+                } else {
+                  obj[kv.key] = parseScalarYaml(kv.val);
+                  lineSpans.set(firstChildPath, { startLine: itemStartLine, endLine: itemStartLine });
+                }
+                while (pos < tokens.length && tokens[pos].indent >= subIndent && !tokens[pos].text.startsWith('- ')) {
+                  const subTok = tokens[pos];
+                  const subKv = splitKeyVal(subTok.text);
+                  if (!subKv) break;
+                  pos++;
+                  const childP = `${bracketPath}.${subKv.key}`;
+                  if (subKv.val === '') {
+                    obj[subKv.key] = (pos < tokens.length && tokens[pos].indent > subTok.indent)
+                      ? parseBlock(tokens[pos].indent, childP)
+                      : null;
+                  } else {
+                    obj[subKv.key] = parseScalarYaml(subKv.val);
+                    lineSpans.set(childP, { startLine: subTok.lineNo, endLine: subTok.lineNo });
+                  }
+                }
+                itemVal = obj;
+              } else {
+                itemVal = parseScalarYaml(afterDash);
+              }
+            }
+
+            const endLine = pos > 0 ? tokens[pos - 1].lineNo : itemStartLine;
+            const span = { startLine: itemStartLine, endLine };
+            lineSpans.set(bracketPath, span);
+            lineSpans.set(dotPath, span);
+            arr.push(itemVal);
+            arrIdx++;
+          }
+          const blockEnd = pos > 0 ? tokens[pos - 1].lineNo : startLine;
+          lineSpans.set(path, { startLine, endLine: blockEnd });
+          return arr;
+        } else {
+          const obj = {};
+          while (pos < tokens.length && tokens[pos].indent === minIndent) {
+            const tok = tokens[pos];
+            const kv = splitKeyVal(tok.text);
+            if (!kv) {
+              throw new SyntaxError(`Invalid YAML mapping at line ${tok.lineNo}: "${tok.text}"`);
+            }
+            pos++;
+            const childPath = `${path}.${kv.key}`;
+            if (kv.val === '') {
+              if (pos < tokens.length && tokens[pos].indent > minIndent) {
+                obj[kv.key] = parseBlock(tokens[pos].indent, childPath);
+                const existing = lineSpans.get(childPath);
+                if (existing) existing.startLine = tok.lineNo;
+              } else {
+                obj[kv.key] = null;
+                lineSpans.set(childPath, { startLine: tok.lineNo, endLine: tok.lineNo });
+              }
+            } else {
+              obj[kv.key] = parseScalarYaml(kv.val);
+              lineSpans.set(childPath, { startLine: tok.lineNo, endLine: tok.lineNo });
+            }
+          }
+          const blockEnd = pos > 0 ? tokens[pos - 1].lineNo : startLine;
+          lineSpans.set(path, { startLine, endLine: blockEnd });
+          return obj;
+        }
+      }
+
+      const data = parseBlock(tokens[0].indent, 'root');
+      return { data, lineSpans };
+    }
+
+    /**
+     * XML Parser with exact line-span tracking per element path
+     */
+    function parseXmlWithLineSpans(text) {
+      const parser = new DOMParser();
+      const xmlDoc = parser.parseFromString(text, 'application/xml');
+      const parseError = xmlDoc.querySelector('parsererror');
+      if (parseError) {
+        const msg = parseError.textContent.split('\n')[0] || 'Invalid XML structure';
+        throw new Error(msg);
+      }
+
+      const lineSpans = new Map();
+      const lines = text.split(/\r?\n/);
+
+      // Build occurrence line ranges for each tag name
+      const tagOpenLines = new Map();
+      const tagCloseLines = new Map();
+
+      lines.forEach((ln, idx) => {
+        const lineNo = idx + 1;
+        const openMatches = ln.matchAll(/<([a-zA-Z0-9_:-]+)(?:\s[^>]*)?(?<!\/)>/g);
+        for (const m of openMatches) {
+          const tag = m[1];
+          if (!tagOpenLines.has(tag)) tagOpenLines.set(tag, []);
+          tagOpenLines.get(tag).push(lineNo);
+        }
+        const selfCloseMatches = ln.matchAll(/<([a-zA-Z0-9_:-]+)(?:\s[^>]*)?\/>/g);
+        for (const m of selfCloseMatches) {
+          const tag = m[1];
+          if (!tagOpenLines.has(tag)) tagOpenLines.set(tag, []);
+          if (!tagCloseLines.has(tag)) tagCloseLines.set(tag, []);
+          tagOpenLines.get(tag).push(lineNo);
+          tagCloseLines.get(tag).push(lineNo);
+        }
+        const closeMatches = ln.matchAll(/<\/([a-zA-Z0-9_:-]+)>/g);
+        for (const m of closeMatches) {
+          const tag = m[1];
+          if (!tagCloseLines.has(tag)) tagCloseLines.set(tag, []);
+          tagCloseLines.get(tag).push(lineNo);
+        }
+      });
+
+      const tagCursor = new Map();
+      function nextSpanForTag(tagName) {
+        const idx = tagCursor.get(tagName) || 0;
+        tagCursor.set(tagName, idx + 1);
+        const opens = tagOpenLines.get(tagName) || [];
+        const closes = tagCloseLines.get(tagName) || [];
+        const startLine = opens[idx] || 1;
+        const endLine = closes[idx] || startLine;
+        return { startLine, endLine: Math.max(startLine, endLine) };
+      }
+
+      function walkXml(xmlNode, path) {
+        const span = nextSpanForTag(xmlNode.nodeName);
+        lineSpans.set(path, span);
+
+        const obj = {};
+        if (xmlNode.attributes && xmlNode.attributes.length > 0) {
+          for (let i = 0; i < xmlNode.attributes.length; i++) {
+            const attr = xmlNode.attributes[i];
+            obj[`@${attr.nodeName}`] = coerceScalar(attr.nodeValue);
+          }
+        }
+
+        const elementChildren = Array.from(xmlNode.childNodes).filter(n => n.nodeType === 1);
+        const textContent = Array.from(xmlNode.childNodes)
+          .filter(n => n.nodeType === 3 || n.nodeType === 4)
+          .map(n => n.nodeValue.trim())
+          .join('');
+
+        if (elementChildren.length === 0) {
+          if (Object.keys(obj).length === 0) return coerceScalar(textContent);
+          if (textContent) obj['#text'] = coerceScalar(textContent);
+          return obj;
+        }
+
+        // Group children by tagName so array indices match diagram node IDs
+        const grouped = new Map();
+        elementChildren.forEach(c => {
+          if (!grouped.has(c.nodeName)) grouped.set(c.nodeName, []);
+          grouped.get(c.nodeName).push(c);
+        });
+
+        grouped.forEach((siblings, key) => {
+          if (siblings.length > 1) {
+            obj[key] = siblings.map((sib, sIdx) => {
+              const bPath = `${path}.${key}[${sIdx}]`;
+              const dPath = `${path}.${key}.${sIdx}`;
+              const val = walkXml(sib, bPath);
+              const sSpan = lineSpans.get(bPath);
+              if (sSpan) lineSpans.set(dPath, sSpan);
+              return val;
+            });
+            const firstSpan = lineSpans.get(`${path}.${key}[0]`);
+            const lastSpan = lineSpans.get(`${path}.${key}[${siblings.length - 1}]`);
+            if (firstSpan && lastSpan) {
+              lineSpans.set(`${path}.${key}`, { startLine: firstSpan.startLine, endLine: lastSpan.endLine });
+            }
+          } else {
+            obj[key] = walkXml(siblings[0], `${path}.${key}`);
+          }
+        });
+
+        return obj;
+      }
+
+      const rootEl = xmlDoc.documentElement;
+      lineSpans.set('root', { startLine: 1, endLine: lines.length });
+      const data = { [rootEl.nodeName]: walkXml(rootEl, `root.${rootEl.nodeName}`) };
+      return { data, lineSpans };
+    }
+
+    function parseInputData(rawText, format) {
+      const trimmed = rawText.trim();
+      if (!trimmed) {
+        return { data: null, error: null, lineSpans: new Map(), isEmpty: true };
+      }
+
+      try {
+        switch (format) {
+          case 'JSON': {
+            const { data, lineSpans } = parseJsonWithLineSpans(rawText);
+            return { data, error: null, lineSpans, isEmpty: false };
+          }
+
+          case 'YAML': {
+            const { data, lineSpans } = parseYamlWithLineSpans(rawText);
+            return { data, error: null, lineSpans, isEmpty: false };
+          }
+
+          case 'XML': {
+            const { data, lineSpans } = parseXmlWithLineSpans(rawText);
+            return { data, error: null, lineSpans, isEmpty: false };
+          }
+
+          case 'CSV': {
+            const { rows, lineSpans } = parseCSVWithLineSpans(rawText);
+            return { data: { rows }, error: null, lineSpans, isEmpty: false };
+          }
+
+          case 'JSONL': {
+            const rawLines = rawText.split(/\r?\n/);
+            const items = [];
+            const lineSpans = new Map();
+            let firstLine = null;
+            let lastLine = 1;
+
+            rawLines.forEach((lineStr, idx) => {
+              if (!lineStr.trim()) return;
+              const lineNo = idx + 1;
+              if (firstLine === null) firstLine = lineNo;
+              lastLine = lineNo;
+              try {
+                const parsedObj = JSON.parse(lineStr);
+                const recIdx = items.length;
+                const span = { startLine: lineNo, endLine: lineNo };
+                lineSpans.set(`root.records[${recIdx}]`, span);
+                lineSpans.set(`root.records.${recIdx}`, span);
+                items.push(parsedObj);
+              } catch (e) {
+                throw new Error(`Line ${lineNo}: ${e.message}`);
+              }
+            });
+
+            lineSpans.set('root', { startLine: firstLine || 1, endLine: lastLine });
+            lineSpans.set('root.records', { startLine: firstLine || 1, endLine: lastLine });
+            return { data: { records: items }, error: null, lineSpans, isEmpty: false };
+          }
+
+          default: {
+            const { data, lineSpans } = parseJsonWithLineSpans(rawText);
+            return { data, error: null, lineSpans, isEmpty: false };
+          }
+        }
+      } catch (err) {
+        return { data: null, error: err.message || String(err), lineSpans: new Map(), isEmpty: false };
+      }
+    }
+
+    // Helper: RFC-compliant CSV/TSV Parser with automatic delimiter detection & line spans
+    function parseCSVWithLineSpans(text) {
+      const lineSpans = new Map();
+      const firstLineSample = text.split(/\r?\n/)[0] || '';
+      const delim = firstLineSample.includes('\t')
+        ? '\t'
+        : (firstLineSample.split(';').length > firstLineSample.split(',').length ? ';' : ',');
+
+      const lines = [];
+      let currentRow = [];
+      let currentVal = '';
+      let inQuotes = false;
+      let currentLineNum = 1;
+      let rowStartLine = 1;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (ch === '"') {
+          if (inQuotes && next === '"') {
+            currentVal += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === delim && !inQuotes) {
+          currentRow.push(currentVal.trim());
+          currentVal = '';
+        } else if ((ch === '\n' || (ch === '\r' && next === '\n')) && !inQuotes) {
+          if (ch === '\r') i++;
+          currentRow.push(currentVal.trim());
+          if (currentRow.some(cell => cell !== '')) {
+            lines.push({ cells: currentRow, startLine: rowStartLine, endLine: currentLineNum });
+          }
+          currentRow = [];
+          currentVal = '';
+          currentLineNum++;
+          rowStartLine = currentLineNum;
+        } else {
+          if (ch === '\n') currentLineNum++;
+          currentVal += ch;
+        }
+      }
+      if (currentVal.length > 0 || currentRow.length > 0) {
+        currentRow.push(currentVal.trim());
+        if (currentRow.some(cell => cell !== '')) {
+          lines.push({ cells: currentRow, startLine: rowStartLine, endLine: currentLineNum });
+        }
+      }
+
+      if (lines.length === 0) return { rows: [], lineSpans };
+      const headers = lines[0].cells;
+      const rows = lines.slice(1).map((rowObj, rIdx) => {
+        const record = {};
+        headers.forEach((h, idx) => {
+          const key = h || `column_${idx + 1}`;
+          record[key] = coerceScalar(rowObj.cells[idx] ?? '');
+        });
+        const span = { startLine: rowObj.startLine, endLine: rowObj.endLine };
+        lineSpans.set(`root.rows[${rIdx}]`, span);
+        lineSpans.set(`root.rows.${rIdx}`, span);
+        return record;
+      });
+
+      const lastEnd = lines[lines.length - 1].endLine;
+      lineSpans.set('root', { startLine: 1, endLine: lastEnd });
+      lineSpans.set('root.rows', { startLine: 1, endLine: lastEnd });
+      return { rows, lineSpans };
+    }
+
+    function coerceScalar(val) {
+      if (val === '') return '';
+      if (val === 'true') return true;
+      if (val === 'false') return false;
+      if (val === 'null') return null;
+      if (!isNaN(Number(val)) && val.trim() !== '') return Number(val);
+      return val;
+    }
+
+    // 5. GRAPH BUILDER & HIERARCHICAL AUTO-LAYOUT ENGINE
+    function isExpandableComplex(val) {
+      return val !== null && typeof val === 'object';
+    }
+
+    function countTotalNodes(data, limit = 350) {
+      let count = 0;
+      function walk(v) {
+        if (count > limit) return;
+        if (v !== null && typeof v === 'object') {
+          count++;
+          if (Array.isArray(v)) {
+            for (let i = 0; i < v.length; i++) walk(v[i]);
+          } else {
+            for (const k of Object.keys(v)) walk(v[k]);
+          }
+        }
+      }
+      walk(data);
+      return count;
+    }
+
+    function buildGraphFromData(rootData, rootTitle, collapsedIds, lineSpans = new Map(), autoProtectLarge = false) {
+      const nodes = [];
+      const edges = [];
+      let siblingCounter = 0;
+
+      // Determine if root is primitive or empty
+      if (rootData === null || typeof rootData !== 'object') {
+        nodes.push({
+          id: 'root',
+          parentId: null,
+          title: rootTitle,
+          depth: 0,
+          lineRange: lineSpans.get('root') || { startLine: 1, endLine: 1 },
+          theme: getHeaderTheme(rootTitle, 0),
+          rows: [{ key: 'value', value: rootData, type: typeof rootData, isExpandable: false }],
+          children: [],
+          x: 0,
+          y: 0,
+          width: 190,
+          height: 68
+        });
+        return { nodes, edges };
+      }
+
+      function traverse(value, nodeId, title, depth, parentId = null) {
+        const rows = [];
+        const childNodes = [];
+        const isArr = Array.isArray(value);
+
+        if (isArr) {
+          value.forEach((item, idx) => {
+            const itemTitle = `${title}[${idx}]`;
+            const childId = `${nodeId}[${idx}]`;
+            if (isExpandableComplex(item)) {
+              const subCount = Array.isArray(item) ? `[${item.length} items]` : `{${Object.keys(item).length} keys}`;
+              const isCollapsed = collapsedIds.has(childId);
+              rows.push({
+                key: `[${idx}]`,
+                value: subCount,
+                type: Array.isArray(item) ? 'array' : 'object',
+                isExpandable: true,
+                targetNodeId: childId,
+                collapsed: isCollapsed
+              });
+              if (!isCollapsed) {
+                const childNode = traverse(item, childId, itemTitle, depth + 1, nodeId);
+                childNodes.push({ childNode, rowIndex: rows.length - 1 });
+              }
+            } else {
+              rows.push({
+                key: `[${idx}]`,
+                value: item,
+                type: item === null ? 'null' : typeof item,
+                isExpandable: false
+              });
+            }
+          });
+          if (value.length === 0) {
+            rows.push({ key: 'empty', value: '[]', type: 'empty', isExpandable: false });
+          }
+        } else {
+          const keys = Object.keys(value);
+          keys.forEach((k) => {
+            const propVal = value[k];
+            const childId = `${nodeId}.${k}`;
+
+            if (isExpandableComplex(propVal)) {
+              if (autoProtectLarge && depth >= 1) {
+                collapsedIds.add(childId);
+              }
+
+              const isSubArr = Array.isArray(propVal);
+              const summary = isSubArr
+                ? `[${propVal.length} ${propVal.length === 1 ? 'item' : 'items'}]`
+                : `{${Object.keys(propVal).length} ${Object.keys(propVal).length === 1 ? 'key' : 'keys'}}`;
+
+              const isCollapsed = collapsedIds.has(childId);
+
+              rows.push({
+                key: k,
+                value: summary,
+                type: isSubArr ? 'array' : 'object',
+                isExpandable: true,
+                targetNodeId: childId,
+                collapsed: isCollapsed
+              });
+
+              if (!isCollapsed) {
+                if (isSubArr && propVal.length > 0 && propVal.every(el => isExpandableComplex(el) && !Array.isArray(el))) {
+                  propVal.forEach((arrItem, arrIdx) => {
+                    const elemId = `${childId}[${arrIdx}]`;
+                    const elemTitle = `${k}[${arrIdx}]`;
+                    if (autoProtectLarge && depth >= 1) {
+                      collapsedIds.add(elemId);
+                    }
+                    const elemNode = traverse(arrItem, elemId, elemTitle, depth + 1, nodeId);
+                    childNodes.push({ childNode: elemNode, rowIndex: rows.length - 1 });
+                  });
+                } else {
+                  const childNode = traverse(propVal, childId, k, depth + 1, nodeId);
+                  childNodes.push({ childNode, rowIndex: rows.length - 1 });
+                }
+              }
+            } else {
+              rows.push({
+                key: k,
+                value: propVal,
+                type: propVal === null ? 'null' : typeof propVal,
+                isExpandable: false
+              });
+            }
+          });
+
+          if (keys.length === 0) {
+            rows.push({ key: 'empty', value: '{}', type: 'empty', isExpandable: false });
+          }
+        }
+
+        // Estimate crisp card dimensions for layout engine
+        const maxTextLen = Math.max(
+          title.length + 2,
+          ...rows.map(r => String(r.key).length + String(r.value).length + 4)
+        );
+        const estWidth = Math.min(300, Math.max(175, maxTextLen * 7.6 + 38));
+        const headerHeight = 32;
+        const rowHeight = 28;
+        const estHeight = headerHeight + rows.length * rowHeight;
+
+        const node = {
+          id: nodeId,
+          parentId,
+          title,
+          depth,
+          lineRange: lineSpans.get(nodeId) || null,
+          theme: getHeaderTheme(title, depth, siblingCounter++),
+          rows,
+          children: childNodes,
+          width: estWidth,
+          height: estHeight,
+          x: 0,
+          y: 0
+        };
+
+        nodes.push(node);
+
+        childNodes.forEach(({ childNode, rowIndex }) => {
+          edges.push({
+            id: `${node.id}->${childNode.id}`,
+            sourceId: node.id,
+            sourceRowIndex: rowIndex,
+            targetId: childNode.id
+          });
+        });
+
+        return node;
+      }
+
+      const rootNode = traverse(rootData, 'root', rootTitle, 0, null);
+
+      // Compute Non-Overlapping Left-to-Right Tree Layout
+      const HORIZONTAL_GAP = 105;
+      const VERTICAL_GAP = 22;
+      const levelMaxWidths = new Map();
+
+      function computeColumnWidths(node) {
+        const cur = levelMaxWidths.get(node.depth) || 0;
+        if (node.width > cur) levelMaxWidths.set(node.depth, node.width);
+        node.children.forEach(c => computeColumnWidths(c.childNode));
+      }
+      computeColumnWidths(rootNode);
+
+      const levelX = new Map();
+      let accumX = 0;
+      const maxDepth = Math.max(...Array.from(levelMaxWidths.keys()));
+      for (let d = 0; d <= maxDepth; d++) {
+        levelX.set(d, accumX);
+        accumX += (levelMaxWidths.get(d) || 200) + HORIZONTAL_GAP;
+      }
+
+      function layoutSubtree(node, startY) {
+        node.x = levelX.get(node.depth) || 0;
+
+        if (node.children.length === 0) {
+          node.y = startY;
+          return node.height;
+        }
+
+        let currentChildY = startY;
+        let totalChildrenHeight = 0;
+
+        node.children.forEach((c, idx) => {
+          const subH = layoutSubtree(c.childNode, currentChildY);
+          currentChildY += subH + (idx < node.children.length - 1 ? VERTICAL_GAP : 0);
+          totalChildrenHeight += subH + (idx < node.children.length - 1 ? VERTICAL_GAP : 0);
+        });
+
+        const firstChild = node.children[0].childNode;
+        const lastChild = node.children[node.children.length - 1].childNode;
+        const childrenMidY = (firstChild.y + lastChild.y + lastChild.height) / 2;
+
+        // Center parent vertically relative to its children block
+        node.y = Math.max(startY, childrenMidY - node.height / 2);
+
+        return Math.max(node.height, totalChildrenHeight);
+      }
+
+      layoutSubtree(rootNode, 0);
+
+      return { nodes, edges };
+    }
+
+    // 6. DOM RENDERING, EDITOR LINE HIGHLIGHTING & FOCUS DIMMING
+    const nodesLayer = document.getElementById('nodesLayer');
+    const edgesLayer = document.getElementById('edgesLayer');
+    const canvasWorld = document.getElementById('canvasWorld');
+    const editorHighlightLayer = document.getElementById('editorHighlightLayer');
+    const nodeActionToolbar = document.getElementById('nodeActionToolbar');
+
+    function isHexColor(str) {
+      return typeof str === 'string' && /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/.test(str.trim());
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    /**
+     * Highlights exact line range in the left editor and smoothly scrolls to it
+     */
+    function highlightEditorLines(lineRange, shouldScroll = true) {
+      state.highlightedLineRange = lineRange;
+      const lineNumEls = lineNumbers.children;
+      const highlightEls = editorHighlightLayer.children;
+
+      for (let i = 0; i < highlightEls.length; i++) {
+        const lineNo = i + 1;
+        const active = lineRange && lineNo >= lineRange.startLine && lineNo <= lineRange.endLine;
+        highlightEls[i].classList.toggle('highlighted', Boolean(active));
+        if (lineNumEls[i]) {
+          lineNumEls[i].classList.toggle('highlighted', Boolean(active));
+        }
+      }
+
+      if (lineRange && shouldScroll) {
+        const lineHeight = 20;
+        const paddingTop = 14;
+        const blockTop = paddingTop + (lineRange.startLine - 1) * lineHeight;
+        const blockBottom = paddingTop + lineRange.endLine * lineHeight;
+        const blockHeight = blockBottom - blockTop;
+        const viewportH = codeEditor.clientHeight;
+
+        const targetScrollTop = Math.max(0, blockTop - Math.max(24, (viewportH - blockHeight) / 2));
+        codeEditor.scrollTo({
+          top: targetScrollTop,
+          behavior: 'smooth'
+        });
+      }
+    }
+
+    /**
+     * Computes related ancestor/descendant set when a node is selected, dims unrelated
+     * branches (matching Screenshot 3), and positions the floating action toolbar.
+     */
+    function updateSelectionFocusAndToolbar() {
+      const hasSingleSelection = state.selectedIds.size === 1;
+      const hasAnySelection = state.selectedIds.size > 0;
+      const relatedIds = new Set();
+
+      if (hasAnySelection) {
+        state.selectedIds.forEach(selId => {
+          relatedIds.add(selId);
+          // Collect all ancestors
+          let curr = state.nodeMap.get(selId);
+          while (curr && curr.parentId) {
+            relatedIds.add(curr.parentId);
+            curr = state.nodeMap.get(curr.parentId);
+          }
+          // Collect all descendants
+          function addDescendants(n) {
+            if (!n || !n.children) return;
+            n.children.forEach(c => {
+              relatedIds.add(c.childNode.id);
+              addDescendants(c.childNode);
+            });
+          }
+          addDescendants(state.nodeMap.get(selId));
+        });
+      }
+
+      state.nodes.forEach(node => {
+        if (!node.el) return;
+        const isSel = state.selectedIds.has(node.id);
+        node.el.classList.toggle('selected', isSel);
+
+        if (hasAnySelection) {
+          if (isSel) {
+            node.el.classList.remove('dimmed', 'focused-related');
+          } else if (relatedIds.has(node.id)) {
+            node.el.classList.add('focused-related');
+            node.el.classList.remove('dimmed');
+          } else {
+            node.el.classList.add('dimmed');
+            node.el.classList.remove('focused-related');
+          }
+        } else {
+          node.el.classList.remove('dimmed', 'focused-related');
+        }
+      });
+
+      // Position Floating Node Action Toolbar above single selected node
+      if (hasSingleSelection) {
+        const selectedId = Array.from(state.selectedIds)[0];
+        const node = state.nodeMap.get(selectedId);
+        if (node) {
+          nodeActionToolbar.style.left = `${node.x + node.width / 2}px`;
+          nodeActionToolbar.style.top = `${node.y}px`;
+          nodeActionToolbar.classList.remove('hidden');
+          document.getElementById('nodeMoreMenu').classList.add('hidden');
+        } else {
+          nodeActionToolbar.classList.add('hidden');
+        }
+      } else {
+        nodeActionToolbar.classList.add('hidden');
+      }
+
+      renderEdges(hasAnySelection ? relatedIds : null);
+    }
+
+    function renderDiagram() {
+      const tab = getActiveTab();
+      nodesLayer.innerHTML = '';
+      edgesLayer.innerHTML = '';
+      state.nodeMap.clear();
+
+      const emptyStateEl = document.getElementById('emptyCanvasState');
+      if (state.nodes.length === 0) {
+        emptyStateEl.classList.remove('hidden');
+        nodeActionToolbar.classList.add('hidden');
+        return;
+      } else {
+        emptyStateEl.classList.add('hidden');
+      }
+
+      const query = state.searchQuery.trim().toLowerCase();
+      let matchCount = 0;
+
+      // Apply any custom user-dragged node offsets
+      state.nodes.forEach(node => {
+        if (tab.customPositions.has(node.id)) {
+          const custom = tab.customPositions.get(node.id);
+          node.x = custom.x;
+          node.y = custom.y;
+        }
+        state.nodeMap.set(node.id, node);
+      });
+
+      // Render HTML Node Cards
+      const fragment = document.createDocumentFragment();
+
+      state.nodes.forEach(node => {
+        const card = document.createElement('div');
+        card.className = 'diagram-node';
+        card.dataset.nodeId = node.id;
+        card.style.left = `${node.x}px`;
+        card.style.top = `${node.y}px`;
+        card.style.width = `${node.width}px`;
+
+        if (state.selectedIds.has(node.id)) {
+          card.classList.add('selected');
+        }
+
+        // Check Search Match
+        let isMatch = false;
+        if (query) {
+          if (node.title.toLowerCase().includes(query)) isMatch = true;
+          if (node.rows.some(r => String(r.key).toLowerCase().includes(query) || String(r.value).toLowerCase().includes(query))) {
+            isMatch = true;
+          }
+          if (isMatch) {
+            card.classList.add('search-match');
+            matchCount++;
+          }
+        }
+
+        // Header
+        const header = document.createElement('div');
+        header.className = 'node-header';
+        header.style.backgroundColor = node.theme.bg;
+        header.style.color = node.theme.text;
+        header.innerHTML = `<span class="truncate">${escapeHtml(node.title)}</span>`;
+        card.appendChild(header);
+
+        // Rows
+        node.rows.forEach((row, rIdx) => {
+          const rowEl = document.createElement('div');
+          rowEl.className = 'node-row';
+          rowEl.dataset.rowIndex = rIdx;
+
+          const keySpan = document.createElement('span');
+          keySpan.className = 'text-slate-600 font-medium truncate';
+          keySpan.textContent = `${row.key}:`;
+
+          const valWrapper = document.createElement('span');
+          valWrapper.className = 'flex items-center gap-1.5 truncate font-medium';
+
+          if (row.isExpandable) {
+            valWrapper.classList.add('text-slate-600');
+            valWrapper.textContent = row.value;
+          } else if (row.type === 'number') {
+            valWrapper.classList.add('text-amber-600');
+            valWrapper.textContent = String(row.value);
+          } else if (row.type === 'boolean') {
+            valWrapper.innerHTML = `<span class="px-1.5 py-0.2 rounded text-[10px] ${row.value ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">${row.value}</span>`;
+          } else if (row.type === 'null') {
+            valWrapper.innerHTML = `<span class="px-1.5 py-0.2 rounded text-[10px] bg-slate-100 text-slate-500 italic">null</span>`;
+          } else {
+            const strVal = String(row.value);
+            if (isHexColor(strVal)) {
+              const swatch = document.createElement('span');
+              swatch.className = 'inline-block w-3 h-3 rounded-[3px] border border-black/15 flex-shrink-0';
+              swatch.style.backgroundColor = strVal;
+              valWrapper.appendChild(swatch);
+            }
+            const textNode = document.createElement('span');
+            textNode.className = 'text-slate-800 truncate';
+            textNode.textContent = strVal;
+            valWrapper.appendChild(textNode);
+          }
+
+          rowEl.appendChild(keySpan);
+          rowEl.appendChild(valWrapper);
+
+          // Expand / Collapse Circle Port Button
+          if (row.isExpandable) {
+            const toggleBtn = document.createElement('button');
+            toggleBtn.className = 'port-toggle';
+            toggleBtn.title = row.collapsed ? 'Expand branch' : 'Collapse branch';
+            toggleBtn.textContent = row.collapsed ? '+' : '−';
+            toggleBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+            toggleBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              toggleBranchCollapse(row.targetNodeId);
+            });
+            rowEl.appendChild(toggleBtn);
+          }
+
+          card.appendChild(rowEl);
+        });
+
+        // Node Selection & Dragging
+        card.addEventListener('mousedown', (e) => handleNodeMouseDown(e, node));
+
+        fragment.appendChild(card);
+        node.el = card;
+      });
+
+      nodesLayer.appendChild(fragment);
+
+      // Update Search Badge
+      const searchCountEl = document.getElementById('searchCount');
+      if (query) {
+        searchCountEl.textContent = `${matchCount}`;
+        searchCountEl.classList.remove('hidden');
+      } else {
+        searchCountEl.classList.add('hidden');
+      }
+
+      // Measure exact rendered heights & render SVG edges + focus styling
+      requestAnimationFrame(() => {
+        state.nodes.forEach(n => {
+          if (n.el) {
+            n.width = n.el.offsetWidth;
+            n.height = n.el.offsetHeight;
+          }
+        });
+        updateSelectionFocusAndToolbar();
+      });
+    }
+
+    function renderEdges(focusedRelatedIds = null) {
+      edgesLayer.innerHTML = '';
+      const svgNS = 'http://www.w3.org/2000/svg';
+
+      state.edges.forEach(edge => {
+        const source = state.nodeMap.get(edge.sourceId);
+        const target = state.nodeMap.get(edge.targetId);
+        if (!source || !target) return;
+
+        const headerH = 31;
+        const rowH = 27.5;
+        const sourceY = source.y + headerH + (edge.sourceRowIndex + 0.5) * rowH;
+        const sourceX = source.x + source.width;
+        const targetX = target.x;
+        const targetY = target.y + target.height / 2;
+
+        const isFocusedEdge = !focusedRelatedIds || (focusedRelatedIds.has(source.id) && focusedRelatedIds.has(target.id));
+
+        const path = document.createElementNS(svgNS, 'path');
+        path.setAttribute('d', createSmoothStepPath(sourceX, sourceY, targetX, targetY));
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', isFocusedEdge && focusedRelatedIds ? '#94a3b8' : '#cbd5e1');
+        path.setAttribute('stroke-width', isFocusedEdge && focusedRelatedIds ? '1.8' : '1.5');
+        path.setAttribute('stroke-opacity', isFocusedEdge ? '1' : '0.3');
+        path.setAttribute('stroke-linecap', 'round');
+        edgesLayer.appendChild(path);
+      });
+    }
+
+    // Generates smooth orthogonal rounded-corner paths matching ToDiagram screenshots
+    function createSmoothStepPath(x1, y1, x2, y2) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const midX = x1 + Math.max(24, dx * 0.45);
+      const r = Math.min(10, Math.abs(dy) / 2, Math.abs(midX - x1), Math.abs(x2 - midX));
+
+      if (Math.abs(dy) < 2 || dx < 16) {
+        // Straight or simple cubic bezier when aligned or dragged backwards
+        const cp = Math.max(40, Math.abs(dx) * 0.5);
+        return `M ${x1} ${y1} C ${x1 + cp} ${y1}, ${x2 - cp} ${y2}, ${x2} ${y2}`;
+      }
+
+      const dirY = dy > 0 ? 1 : -1;
+      return [
+        `M ${x1} ${y1}`,
+        `L ${midX - r} ${y1}`,
+        `Q ${midX} ${y1} ${midX} ${y1 + dirY * r}`,
+        `L ${midX} ${y2 - dirY * r}`,
+        `Q ${midX} ${y2} ${midX + r} ${y2}`,
+        `L ${x2} ${y2}`
+      ].join(' ');
+    }
+
+    // 7. PIPELINE UPDATE (Parses editor text -> Builds Graph -> Renders)
+    let isFirstLoadForTab = true;
+
+    function rebuildFromEditor(resetCustomPositions = false, autoFitAfter = false) {
+      const tab = getActiveTab();
+      const { data, error, lineSpans, isEmpty } = parseInputData(tab.content, tab.format);
+
+      const errorBanner = document.getElementById('errorBanner');
+      const errorText = document.getElementById('errorText');
+      const validIcon = document.getElementById('statusValidIcon');
+      const invalidIcon = document.getElementById('statusInvalidIcon');
+
+      if (isEmpty) {
+        errorBanner.classList.add('hidden');
+        validIcon.classList.remove('hidden');
+        invalidIcon.classList.add('hidden');
+        document.getElementById('largePayloadBanner').classList.add('hidden');
+        state.nodes = [];
+        state.edges = [];
+        state.nodeMap.clear();
+        state.selectedIds.clear();
+        highlightEditorLines(null, false);
+        document.getElementById('nodeStatsBadge').textContent = '0 nodes';
+        renderDiagram();
+        return;
+      }
+
+      if (error) {
+        errorBanner.classList.remove('hidden');
+        errorText.textContent = `${tab.format} Syntax Error: ${error}`;
+        validIcon.classList.add('hidden');
+        invalidIcon.classList.remove('hidden');
+        return; // Preserve last valid diagram while user fixes typo!
+      }
+
+      errorBanner.classList.add('hidden');
+      validIcon.classList.remove('hidden');
+      invalidIcon.classList.add('hidden');
+
+      if (resetCustomPositions) {
+        tab.customPositions.clear();
+      }
+
+      const totalCount = countTotalNodes(data, 350);
+      const isLarge = totalCount > 300;
+      const largeBanner = document.getElementById('largePayloadBanner');
+
+      if (isLarge && isFirstLoadForTab) {
+        largeBanner.classList.remove('hidden');
+      } else if (!isLarge) {
+        largeBanner.classList.add('hidden');
+      }
+
+      const { nodes, edges } = buildGraphFromData(
+        data,
+        tab.title,
+        tab.collapsedIds,
+        lineSpans,
+        isLarge && isFirstLoadForTab
+      );
+
+      isFirstLoadForTab = false;
+      state.nodes = nodes;
+      state.edges = edges;
+
+      // Clean up stale selections if nodes changed
+      for (const selId of Array.from(state.selectedIds)) {
+        if (!nodes.some(n => n.id === selId)) {
+          state.selectedIds.delete(selId);
+        }
+      }
+
+      document.getElementById('nodeStatsBadge').textContent = `${nodes.length} ${nodes.length === 1 ? 'node' : 'nodes'}`;
+      renderDiagram();
+
+      // Update highlight range if a node remains selected
+      if (state.selectedIds.size === 1) {
+        const selNode = nodes.find(n => n.id === Array.from(state.selectedIds)[0]);
+        if (selNode && selNode.lineRange) {
+          highlightEditorLines(selNode.lineRange, false);
+        }
+      } else {
+        highlightEditorLines(null, false);
+      }
+
+      if (autoFitAfter) {
+        setTimeout(fitDiagramToView, 45);
+      }
+    }
+
+    function toggleBranchCollapse(targetId) {
+      const tab = getActiveTab();
+      if (tab.collapsedIds.has(targetId)) {
+        tab.collapsedIds.delete(targetId);
+      } else {
+        tab.collapsedIds.add(targetId);
+      }
+      rebuildFromEditor(false, false);
+    }
+
+    // 8. CANVAS PAN, ZOOM, FIT-TO-VIEW & MARQUEE MULTI-SELECT
+    const viewport = document.getElementById('canvasViewport');
+    const selectionBox = document.getElementById('selectionBox');
+    let interactionMode = null; // 'pan' | 'drag-node' | 'select-box'
+    let dragStartMouse = { x: 0, y: 0 };
+    let dragStartTransform = { x: 0, y: 0 };
+    const draggedNodesInitial = new Map();
+
+    function applyTransform() {
+      const tab = getActiveTab();
+      canvasWorld.style.transform = `translate(${tab.transform.x}px, ${tab.transform.y}px) scale(${tab.transform.scale})`;
+      document.getElementById('zoomLevelText').textContent = `${Math.round(tab.transform.scale * 100)}%`;
+    }
+
+    function fitDiagramToView() {
+      if (state.nodes.length === 0) return;
+      const tab = getActiveTab();
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      state.nodes.forEach(n => {
+        minX = Math.min(minX, n.x);
+        minY = Math.min(minY, n.y);
+        maxX = Math.max(maxX, n.x + n.width);
+        maxY = Math.max(maxY, n.y + n.height);
+      });
+
+      const rect = viewport.getBoundingClientRect();
+      const pad = 70;
+      const diagramW = Math.max(1, maxX - minX);
+      const diagramH = Math.max(1, maxY - minY);
+      const scaleX = (rect.width - pad * 2) / diagramW;
+      const scaleY = (rect.height - pad * 2) / diagramH;
+      const newScale = Math.min(1.15, Math.max(0.2, Math.min(scaleX, scaleY)));
+
+      tab.transform.scale = newScale;
+      tab.transform.x = (rect.width - diagramW * newScale) / 2 - minX * newScale;
+      tab.transform.y = (rect.height - diagramH * newScale) / 2 - minY * newScale;
+      applyTransform();
+    }
+
+    viewport.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const tab = getActiveTab();
+      const rect = viewport.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+
+      const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9;
+      const nextScale = Math.min(2.5, Math.max(0.15, tab.transform.scale * zoomFactor));
+      const scaleRatio = nextScale / tab.transform.scale;
+
+      tab.transform.x = mouseX - (mouseX - tab.transform.x) * scaleRatio;
+      tab.transform.y = mouseY - (mouseY - tab.transform.y) * scaleRatio;
+      tab.transform.scale = nextScale;
+      applyTransform();
+    }, { passive: false });
+
+    viewport.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      dragStartMouse = { x: e.clientX, y: e.clientY };
+
+      if (e.shiftKey) {
+        interactionMode = 'select-box';
+        const rect = viewport.getBoundingClientRect();
+        selectionBox.style.left = `${e.clientX - rect.left}px`;
+        selectionBox.style.top = `${e.clientY - rect.top}px`;
+        selectionBox.style.width = '0px';
+        selectionBox.style.height = '0px';
+        selectionBox.classList.remove('hidden');
+      } else {
+        // Clear selection, editor line highlights & Start Canvas Pan
+        if (state.selectedIds.size > 0) {
+          state.selectedIds.clear();
+          highlightEditorLines(null, false);
+          updateSelectionFocusAndToolbar();
+        }
+        interactionMode = 'pan';
+        const tab = getActiveTab();
+        dragStartTransform = { x: tab.transform.x, y: tab.transform.y };
+        viewport.style.cursor = 'grabbing';
+      }
+    });
+
+    function handleNodeMouseDown(e, node) {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+
+      if (e.shiftKey) {
+        // Shift + Click toggles node in multi-selection
+        if (state.selectedIds.has(node.id)) {
+          state.selectedIds.delete(node.id);
+        } else {
+          state.selectedIds.add(node.id);
+        }
+        updateSelectionFocusAndToolbar();
+        if (state.selectedIds.size === 1) {
+          const single = state.nodeMap.get(Array.from(state.selectedIds)[0]);
+          highlightEditorLines(single ? single.lineRange : null, true);
+        } else {
+          highlightEditorLines(null, false);
+        }
+        return;
+      }
+
+      // Single click selects node, dims unrelated branches, and scrolls/highlights editor!
+      state.selectedIds.clear();
+      state.selectedIds.add(node.id);
+      updateSelectionFocusAndToolbar();
+      highlightEditorLines(node.lineRange, true);
+
+      interactionMode = 'drag-node';
+      dragStartMouse = { x: e.clientX, y: e.clientY };
+      draggedNodesInitial.clear();
+
+      state.selectedIds.forEach(id => {
+        const n = state.nodeMap.get(id);
+        if (n) {
+          draggedNodesInitial.set(id, { x: n.x, y: n.y });
+          if (n.el) n.el.classList.add('dragging');
+        }
+      });
+    }
+
+    window.addEventListener('mousemove', (e) => {
+      if (!interactionMode) return;
+      const tab = getActiveTab();
+
+      if (interactionMode === 'pan') {
+        tab.transform.x = dragStartTransform.x + (e.clientX - dragStartMouse.x);
+        tab.transform.y = dragStartTransform.y + (e.clientY - dragStartMouse.y);
+        applyTransform();
+      } else if (interactionMode === 'drag-node') {
+        const dx = (e.clientX - dragStartMouse.x) / tab.transform.scale;
+        const dy = (e.clientY - dragStartMouse.y) / tab.transform.scale;
+
+        draggedNodesInitial.forEach((initPos, id) => {
+          const n = state.nodeMap.get(id);
+          if (n) {
+            n.x = initPos.x + dx;
+            n.y = initPos.y + dy;
+            tab.customPositions.set(id, { x: n.x, y: n.y });
+            if (n.el) {
+              n.el.style.left = `${n.x}px`;
+              n.el.style.top = `${n.y}px`;
+            }
+          }
+        });
+        updateSelectionFocusAndToolbar();
+      } else if (interactionMode === 'select-box') {
+        const rect = viewport.getBoundingClientRect();
+        const x1 = Math.min(dragStartMouse.x, e.clientX) - rect.left;
+        const y1 = Math.min(dragStartMouse.y, e.clientY) - rect.top;
+        const w = Math.abs(e.clientX - dragStartMouse.x);
+        const h = Math.abs(e.clientY - dragStartMouse.y);
+
+        selectionBox.style.left = `${x1}px`;
+        selectionBox.style.top = `${y1}px`;
+        selectionBox.style.width = `${w}px`;
+        selectionBox.style.height = `${h}px`;
+
+        // Convert box to world coordinates & select intersecting nodes
+        const worldX1 = (x1 - tab.transform.x) / tab.transform.scale;
+        const worldY1 = (y1 - tab.transform.y) / tab.transform.scale;
+        const worldX2 = (x1 + w - tab.transform.x) / tab.transform.scale;
+        const worldY2 = (y1 + h - tab.transform.y) / tab.transform.scale;
+
+        state.selectedIds.clear();
+        state.nodes.forEach(n => {
+          const intersects =
+            n.x < worldX2 &&
+            n.x + n.width > worldX1 &&
+            n.y < worldY2 &&
+            n.y + n.height > worldY1;
+
+          if (intersects) {
+            state.selectedIds.add(n.id);
+          }
+        });
+        updateSelectionFocusAndToolbar();
+        if (state.selectedIds.size === 1) {
+          const single = state.nodeMap.get(Array.from(state.selectedIds)[0]);
+          highlightEditorLines(single ? single.lineRange : null, true);
+        } else {
+          highlightEditorLines(null, false);
+        }
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (interactionMode === 'drag-node') {
+        document.querySelectorAll('.diagram-node.dragging').forEach(el => el.classList.remove('dragging'));
+      }
+      if (interactionMode === 'select-box') {
+        selectionBox.classList.add('hidden');
+      }
+      if (interactionMode === 'pan') {
+        viewport.style.cursor = 'grab';
+      }
+      interactionMode = null;
+    });
+
+    // 9. TABS MANAGEMENT & EDITOR SYNCHRONIZATION
+    const codeEditor = document.getElementById('codeEditor');
+    const lineNumbers = document.getElementById('lineNumbers');
+    const tabsContainer = document.getElementById('tabsContainer');
+
+    function renderTabs() {
+      tabsContainer.innerHTML = '';
+      state.tabs.forEach(tab => {
+        const isActive = tab.id === state.activeTabId;
+        const tabEl = document.createElement('div');
+        tabEl.className = `group flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs cursor-pointer transition select-none ${
+          isActive
+            ? 'bg-slate-100 text-slate-900 font-semibold shadow-2xs border border-slate-200/80'
+            : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+        }`;
+
+        tabEl.innerHTML = `
+          <span class="text-[10px] font-mono font-bold ${isActive ? 'text-indigo-600' : 'text-slate-400'}">${tab.format}</span>
+          <span class="max-w-[110px] truncate" title="Double-click to rename">${escapeHtml(tab.title)}</span>
+          ${state.tabs.length > 1 ? `<button class="close-tab ml-0.5 text-slate-400 hover:text-slate-700 rounded p-0.5 opacity-70 group-hover:opacity-100">✕</button>` : ''}
+        `;
+
+        tabEl.addEventListener('click', () => {
+          if (state.activeTabId !== tab.id) {
+            switchTab(tab.id);
+          }
+        });
+
+        tabEl.addEventListener('dblclick', () => {
+          const span = tabEl.querySelectorAll('span')[1];
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.value = tab.title;
+          input.className = 'w-24 px-1 py-0 text-xs bg-white border border-indigo-400 rounded outline-none';
+          span.replaceWith(input);
+          input.focus();
+          input.select();
+
+          const commit = () => {
+            const val = input.value.trim();
+            if (val) tab.title = val;
+            renderTabs();
+            rebuildFromEditor(false);
+          };
+          input.addEventListener('blur', commit);
+          input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') commit();
+            if (e.key === 'Escape') renderTabs();
+          });
+        });
+
+        const closeBtn = tabEl.querySelector('.close-tab');
+        if (closeBtn) {
+          closeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            closeTab(tab.id);
+          });
+        }
+
+        tabsContainer.appendChild(tabEl);
+      });
+    }
+
+    function switchTab(tabId) {
+      state.activeTabId = tabId;
+      state.selectedIds.clear();
+      isFirstLoadForTab = true;
+      const tab = getActiveTab();
+      codeEditor.value = tab.content;
+      updateFormatUI(tab.format);
+      updateLineNumbers();
+      renderTabs();
+      rebuildFromEditor(false);
+      applyTransform();
+    }
+
+    function closeTab(tabId) {
+      if (state.tabs.length <= 1) return;
+      const idx = state.tabs.findIndex(t => t.id === tabId);
+      state.tabs = state.tabs.filter(t => t.id !== tabId);
+      if (state.activeTabId === tabId) {
+        const nextTab = state.tabs[Math.max(0, idx - 1)];
+        switchTab(nextTab.id);
+      } else {
+        renderTabs();
+      }
+    }
+
+    document.getElementById('addTabBtn').addEventListener('click', () => {
+      const num = state.tabs.length + 1;
+      const newTab = {
+        id: `tab-${Date.now()}`,
+        title: `Untitled-${num}`,
+        format: 'JSON',
+        content: '{\n  "hello": "DataDiagram",\n  "items": [\n    { "id": 1, "status": "ready" },\n    { "id": 2, "status": "active" }\n  ]\n}',
+        collapsedIds: new Set(),
+        customPositions: new Map(),
+        transform: { x: 80, y: 80, scale: 1 }
+      };
+      state.tabs.push(newTab);
+      switchTab(newTab.id);
+      setTimeout(fitDiagramToView, 50);
+    });
+
+    // Line Numbers, Highlight Sync & Cursor Tracking
+    function updateLineNumbers() {
+      const lines = codeEditor.value.split('\n').length;
+      let numHtml = '';
+      let hlHtml = '';
+      const hlRange = state.highlightedLineRange;
+
+      for (let i = 1; i <= lines; i++) {
+        const isHl = hlRange && i >= hlRange.startLine && i <= hlRange.endLine;
+        numHtml += `<div class="line-num-item${isHl ? ' highlighted' : ''}">${i}</div>`;
+        hlHtml += `<div class="editor-highlight-line${isHl ? ' highlighted' : ''}"></div>`;
+      }
+      lineNumbers.innerHTML = numHtml;
+      editorHighlightLayer.innerHTML = hlHtml;
+    }
+
+    function updateCursorPosition() {
+      const pos = codeEditor.selectionStart;
+      const textUpToCursor = codeEditor.value.substring(0, pos);
+      const lines = textUpToCursor.split('\n');
+      const ln = lines.length;
+      const col = lines[lines.length - 1].length + 1;
+      document.getElementById('cursorPosText').textContent = `Ln ${ln}, Col ${col}`;
+    }
+
+    let debounceTimer = null;
+    codeEditor.addEventListener('input', () => {
+      const tab = getActiveTab();
+      const wasEmpty = state.nodes.length === 0;
+      tab.content = codeEditor.value;
+
+      // Auto-detect format when pasting into an empty editor or switching data formats
+      const trimmed = tab.content.trim();
+      if (trimmed.length > 0 && (wasEmpty || trimmed.length > 12)) {
+        const detected = detectDataFormat(trimmed);
+        if (detected && detected !== tab.format) {
+          // Only switch format if current format fails to parse or editor was empty
+          const currentCheck = parseInputData(trimmed, tab.format);
+          if (wasEmpty || currentCheck.error) {
+            tab.format = detected;
+            updateFormatUI(detected);
+            renderTabs();
+          }
+        }
+      }
+
+      updateLineNumbers();
+      updateCursorPosition();
+
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        rebuildFromEditor(wasEmpty, wasEmpty);
+      }, 150);
+    });
+
+    // Immediate smooth rendering on paste
+    codeEditor.addEventListener('paste', () => {
+      const wasEmpty = state.nodes.length === 0;
+      setTimeout(() => {
+        const tab = getActiveTab();
+        tab.content = codeEditor.value;
+        const detected = detectDataFormat(tab.content);
+        if (detected && detected !== tab.format) {
+          tab.format = detected;
+          updateFormatUI(detected);
+          renderTabs();
+        }
+        updateLineNumbers();
+        rebuildFromEditor(true, true);
+        if (wasEmpty) {
+          showToast(`Visualized ${tab.format} diagram`);
+        }
+      }, 20);
+    });
+
+    codeEditor.addEventListener('scroll', () => {
+      lineNumbers.scrollTop = codeEditor.scrollTop;
+      editorHighlightLayer.style.transform = `translateY(${-codeEditor.scrollTop}px)`;
+    });
+
+    codeEditor.addEventListener('click', updateCursorPosition);
+    codeEditor.addEventListener('keyup', updateCursorPosition);
+
+    // Support Tab key indentation in textarea
+    codeEditor.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const start = codeEditor.selectionStart;
+        const end = codeEditor.selectionEnd;
+        codeEditor.value = codeEditor.value.substring(0, start) + '  ' + codeEditor.value.substring(end);
+        codeEditor.selectionStart = codeEditor.selectionEnd = start + 2;
+        codeEditor.dispatchEvent(new Event('input'));
+      }
+    });
+
+    // Format / Prettify Code Button
+    document.getElementById('formatCodeBtn').addEventListener('click', () => {
+      const tab = getActiveTab();
+      if (!tab.content.trim()) {
+        showToast('Editor is empty');
+        return;
+      }
+      const { data, error } = parseInputData(tab.content, tab.format);
+      if (error) {
+        showToast('Fix syntax errors before formatting');
+        return;
+      }
+      if (tab.format === 'JSON') {
+        tab.content = JSON.stringify(data, null, 2);
+        codeEditor.value = tab.content;
+        updateLineNumbers();
+        rebuildFromEditor(false, false);
+        showToast('Formatted JSON');
+      } else if (tab.format === 'JSONL') {
+        const lines = tab.content.trim().split(/\r?\n/).filter(Boolean);
+        tab.content = lines.map(l => JSON.stringify(JSON.parse(l))).join('\n');
+        codeEditor.value = tab.content;
+        updateLineNumbers();
+        rebuildFromEditor(false, false);
+        showToast('Formatted JSONL');
+      } else {
+        showToast(`Formatted ${tab.format}`);
+      }
+    });
+
+    document.getElementById('clearCodeBtn').addEventListener('click', () => {
+      const tab = getActiveTab();
+      tab.content = '';
+      tab.collapsedIds.clear();
+      tab.customPositions.clear();
+      state.selectedIds.clear();
+      state.highlightedLineRange = null;
+      codeEditor.value = '';
+      updateLineNumbers();
+      rebuildFromEditor(true, false);
+      codeEditor.focus();
+      showToast('Cleared editor & canvas');
+    });
+
+    // Empty Canvas State Quick Buttons
+    document.getElementById('emptyLoadSampleBtn').addEventListener('click', () => {
+      const tab = getActiveTab();
+      const sample = SAMPLES.fruits;
+      tab.title = sample.name;
+      tab.format = sample.format;
+      tab.content = sample.content;
+      tab.collapsedIds.clear();
+      tab.customPositions.clear();
+      codeEditor.value = tab.content;
+      updateFormatUI(tab.format);
+      updateLineNumbers();
+      renderTabs();
+      rebuildFromEditor(true, true);
+    });
+
+    document.getElementById('emptyPasteBtn').addEventListener('click', () => {
+      codeEditor.focus();
+    });
+
+    // 10. FLOATING NODE ACTION TOOLBAR (EDIT, INSERT, COPY, DELETE)
+    let activeModalOperation = null; // { mode: 'edit' | 'insert', nodeId: string }
+
+    function getValueAtNodePath(rootObj, nodeId) {
+      if (nodeId === 'root') return rootObj;
+      const tokens = nodeId.replace(/^root/, '').match(/\.[^.\[\]]+|\[\d+\]/g) || [];
+      let curr = rootObj;
+      for (const tok of tokens) {
+        if (curr == null) return undefined;
+        if (tok.startsWith('[')) {
+          curr = curr[Number(tok.slice(1, -1))];
+        } else {
+          curr = curr[tok.slice(1)];
+        }
+      }
+      return curr;
+    }
+
+    function setValueAtNodePath(rootObj, nodeId, newValue) {
+      if (nodeId === 'root') return newValue;
+      const tokens = nodeId.replace(/^root/, '').match(/\.[^.\[\]]+|\[\d+\]/g) || [];
+      let curr = rootObj;
+      for (let i = 0; i < tokens.length - 1; i++) {
+        const tok = tokens[i];
+        curr = tok.startsWith('[') ? curr[Number(tok.slice(1, -1))] : curr[tok.slice(1)];
+      }
+      const last = tokens[tokens.length - 1];
+      if (last.startsWith('[')) {
+        curr[Number(last.slice(1, -1))] = newValue;
+      } else {
+        curr[last.slice(1)] = newValue;
+      }
+      return rootObj;
+    }
+
+    function deleteValueAtNodePath(rootObj, nodeId) {
+      if (nodeId === 'root') return {};
+      const tokens = nodeId.replace(/^root/, '').match(/\.[^.\[\]]+|\[\d+\]/g) || [];
+      let curr = rootObj;
+      for (let i = 0; i < tokens.length - 1; i++) {
+        const tok = tokens[i];
+        curr = tok.startsWith('[') ? curr[Number(tok.slice(1, -1))] : curr[tok.slice(1)];
+      }
+      const last = tokens[tokens.length - 1];
+      if (last.startsWith('[') && Array.isArray(curr)) {
+        curr.splice(Number(last.slice(1, -1)), 1);
+      } else if (!last.startsWith('[') && curr && typeof curr === 'object') {
+        delete curr[last.slice(1)];
+      }
+      return rootObj;
+    }
+
+    function syncMutatedObjectToEditor(mutatedRoot) {
+      const tab = getActiveTab();
+      tab.format = 'JSON';
+      tab.content = JSON.stringify(mutatedRoot, null, 2);
+      codeEditor.value = tab.content;
+      updateFormatUI('JSON');
+      updateLineNumbers();
+      renderTabs();
+      rebuildFromEditor(false, false);
+    }
+
+    nodeActionToolbar.addEventListener('mousedown', (e) => e.stopPropagation());
+
+    document.getElementById('nodeEditBtn').addEventListener('click', () => {
+      const selectedId = Array.from(state.selectedIds)[0];
+      if (!selectedId) return;
+      const tab = getActiveTab();
+      const { data, error } = parseInputData(tab.content, tab.format);
+      if (error || !data) return;
+
+      const targetVal = getValueAtNodePath(data, selectedId);
+      activeModalOperation = { mode: 'edit', nodeId: selectedId };
+
+      document.getElementById('nodeModalTitle').textContent = `Edit ${state.nodeMap.get(selectedId)?.title || 'Object'}`;
+      document.getElementById('nodeModalKeyGroup').classList.add('hidden');
+      document.getElementById('nodeModalValueLabel').textContent = 'Object JSON';
+      document.getElementById('nodeModalValueInput').value = JSON.stringify(targetVal, null, 2);
+      document.getElementById('nodeModalError').classList.add('hidden');
+      document.getElementById('nodeModalOverlay').classList.remove('hidden');
+    });
+
+    document.getElementById('nodeInsertBtn').addEventListener('click', () => {
+      const selectedId = Array.from(state.selectedIds)[0];
+      if (!selectedId) return;
+      const tab = getActiveTab();
+      const { data, error } = parseInputData(tab.content, tab.format);
+      if (error || !data) return;
+
+      const targetVal = getValueAtNodePath(data, selectedId);
+      const isTargetArray = Array.isArray(targetVal);
+      activeModalOperation = { mode: 'insert', nodeId: selectedId, isTargetArray };
+
+      document.getElementById('nodeModalTitle').textContent = `Insert into ${state.nodeMap.get(selectedId)?.title || 'Object'}`;
+      const keyGroup = document.getElementById('nodeModalKeyGroup');
+      if (isTargetArray) {
+        keyGroup.classList.add('hidden');
+      } else {
+        keyGroup.classList.remove('hidden');
+        document.getElementById('nodeModalKeyInput').value = 'newField';
+      }
+      document.getElementById('nodeModalValueLabel').textContent = 'Value (JSON literal, string, number, or object)';
+      document.getElementById('nodeModalValueInput').value = '"value"';
+      document.getElementById('nodeModalError').classList.add('hidden');
+      document.getElementById('nodeModalOverlay').classList.remove('hidden');
+    });
+
+    document.getElementById('nodeMoreBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('nodeMoreMenu').classList.toggle('hidden');
+    });
+
+    document.getElementById('nodeCopyPathBtn').addEventListener('click', () => {
+      const selectedId = Array.from(state.selectedIds)[0];
+      if (!selectedId) return;
+      const jsonPath = selectedId.replace(/^root/, '$');
+      navigator.clipboard?.writeText(jsonPath);
+      document.getElementById('nodeMoreMenu').classList.add('hidden');
+      showToast(`Copied path: ${jsonPath}`);
+    });
+
+    document.getElementById('nodeCopyJsonBtn').addEventListener('click', () => {
+      const selectedId = Array.from(state.selectedIds)[0];
+      if (!selectedId) return;
+      const tab = getActiveTab();
+      const { data } = parseInputData(tab.content, tab.format);
+      const val = getValueAtNodePath(data, selectedId);
+      navigator.clipboard?.writeText(JSON.stringify(val, null, 2));
+      document.getElementById('nodeMoreMenu').classList.add('hidden');
+      showToast('Copied subtree JSON');
+    });
+
+    document.getElementById('nodeDeleteBtn').addEventListener('click', () => {
+      const selectedId = Array.from(state.selectedIds)[0];
+      if (!selectedId) return;
+      const tab = getActiveTab();
+      const { data, error } = parseInputData(tab.content, tab.format);
+      if (error || !data) return;
+
+      const updated = deleteValueAtNodePath(data, selectedId);
+      state.selectedIds.clear();
+      syncMutatedObjectToEditor(updated);
+      showToast('Deleted object');
+    });
+
+    function closeNodeModal() {
+      document.getElementById('nodeModalOverlay').classList.add('hidden');
+      activeModalOperation = null;
+    }
+
+    document.getElementById('nodeModalCloseBtn').addEventListener('click', closeNodeModal);
+    document.getElementById('nodeModalCancelBtn').addEventListener('click', closeNodeModal);
+
+    document.getElementById('nodeModalSaveBtn').addEventListener('click', () => {
+      if (!activeModalOperation) return;
+      const errBox = document.getElementById('nodeModalError');
+      const rawVal = document.getElementById('nodeModalValueInput').value.trim();
+
+      let parsedVal;
+      try {
+        parsedVal = JSON.parse(rawVal);
+      } catch (e) {
+        errBox.textContent = `Invalid JSON value: ${e.message}`;
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const tab = getActiveTab();
+      const { data, error } = parseInputData(tab.content, tab.format);
+      if (error || !data) return;
+
+      if (activeModalOperation.mode === 'edit') {
+        const updated = setValueAtNodePath(data, activeModalOperation.nodeId, parsedVal);
+        closeNodeModal();
+        syncMutatedObjectToEditor(updated);
+        showToast('Updated object');
+      } else if (activeModalOperation.mode === 'insert') {
+        const target = getValueAtNodePath(data, activeModalOperation.nodeId);
+        if (Array.isArray(target)) {
+          target.push(parsedVal);
+        } else if (target && typeof target === 'object') {
+          const newKey = document.getElementById('nodeModalKeyInput').value.trim();
+          if (!newKey) {
+            errBox.textContent = 'Property key is required';
+            errBox.classList.remove('hidden');
+            return;
+          }
+          target[newKey] = parsedVal;
+        }
+        closeNodeModal();
+        syncMutatedObjectToEditor(data);
+        showToast('Inserted property');
+      }
+    });
+
+    // 11. FORMAT SELECTOR DROPDOWN & SAMPLES MENU
+    const formatSelectorBtn = document.getElementById('formatSelectorBtn');
+    const formatDropdownMenu = document.getElementById('formatDropdownMenu');
+
+    function updateFormatUI(fmt) {
+      document.getElementById('currentFormatLabel').textContent = fmt;
+      document.querySelectorAll('.format-option').forEach(btn => {
+        const check = btn.querySelector('.check-mark');
+        if (btn.dataset.format === fmt) {
+          check.classList.remove('hidden');
+        } else {
+          check.classList.add('hidden');
+        }
+      });
+    }
+
+    formatSelectorBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      formatDropdownMenu.classList.toggle('hidden');
+      document.getElementById('samplesMenu').classList.add('hidden');
+      document.getElementById('exportMenu').classList.add('hidden');
+    });
+
+    document.querySelectorAll('.format-option').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const fmt = btn.dataset.format;
+        const tab = getActiveTab();
+        tab.format = fmt;
+        updateFormatUI(fmt);
+        renderTabs();
+        formatDropdownMenu.classList.add('hidden');
+        rebuildFromEditor(true);
+      });
+    });
+
+    // Samples Dropdown
+    const samplesBtn = document.getElementById('samplesBtn');
+    const samplesMenu = document.getElementById('samplesMenu');
+    samplesBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      samplesMenu.classList.toggle('hidden');
+      formatDropdownMenu.classList.add('hidden');
+      document.getElementById('exportMenu').classList.add('hidden');
+    });
+
+    document.querySelectorAll('#samplesMenu button[data-sample]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.sample;
+        const sample = SAMPLES[key];
+        if (!sample) return;
+        const tab = getActiveTab();
+        tab.title = sample.name;
+        tab.format = sample.format;
+        tab.content = sample.content;
+        tab.collapsedIds.clear();
+        tab.customPositions.clear();
+        isFirstLoadForTab = true;
+
+        codeEditor.value = tab.content;
+        updateFormatUI(tab.format);
+        updateLineNumbers();
+        renderTabs();
+        samplesMenu.classList.add('hidden');
+        rebuildFromEditor(true);
+        setTimeout(fitDiagramToView, 60);
+      });
+    });
+
+    // Export Dropdown
+    const exportBtn = document.getElementById('exportBtn');
+    const exportMenu = document.getElementById('exportMenu');
+    exportBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      exportMenu.classList.toggle('hidden');
+      samplesMenu.classList.add('hidden');
+      formatDropdownMenu.classList.add('hidden');
+    });
+
+    window.addEventListener('click', () => {
+      formatDropdownMenu.classList.add('hidden');
+      samplesMenu.classList.add('hidden');
+      exportMenu.classList.add('hidden');
+      document.getElementById('nodeMoreMenu').classList.add('hidden');
+    });
+
+    // 11. TOOLBAR ACTIONS (Search, Expand/Collapse All, Fit, Zoom, Grid, Split Resizer)
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderDiagram();
+    });
+
+    document.getElementById('toggleAllBtn').addEventListener('click', () => {
+      const tab = getActiveTab();
+      const label = document.getElementById('toggleAllLabel');
+      if (!state.allCollapsed) {
+        // Collapse all expandable rows on root/depth-1
+        state.nodes.forEach(n => {
+          n.rows.forEach(r => {
+            if (r.isExpandable && r.targetNodeId) {
+              tab.collapsedIds.add(r.targetNodeId);
+            }
+          });
+        });
+        state.allCollapsed = true;
+        label.textContent = 'Expand All';
+      } else {
+        tab.collapsedIds.clear();
+        state.allCollapsed = false;
+        label.textContent = 'Collapse All';
+      }
+      tab.customPositions.clear();
+      rebuildFromEditor(false);
+      setTimeout(fitDiagramToView, 50);
+    });
+
+    document.getElementById('fitViewBtn').addEventListener('click', fitDiagramToView);
+
+    document.getElementById('resetLayoutBtn').addEventListener('click', () => {
+      rebuildFromEditor(true);
+      setTimeout(fitDiagramToView, 50);
+      showToast('Diagram layout reset');
+    });
+
+    document.getElementById('zoomInBtn').addEventListener('click', () => {
+      const tab = getActiveTab();
+      tab.transform.scale = Math.min(2.5, tab.transform.scale * 1.18);
+      applyTransform();
+    });
+
+    document.getElementById('zoomOutBtn').addEventListener('click', () => {
+      const tab = getActiveTab();
+      tab.transform.scale = Math.max(0.15, tab.transform.scale / 1.18);
+      applyTransform();
+    });
+
+    document.getElementById('toggleGridBtn').addEventListener('click', (e) => {
+      state.showGrid = !state.showGrid;
+      const btn = e.currentTarget;
+      if (state.showGrid) {
+        viewport.classList.add('canvas-dot-bg');
+        btn.classList.add('active');
+      } else {
+        viewport.classList.remove('canvas-dot-bg');
+        viewport.style.backgroundColor = '#f8fafc';
+        btn.classList.remove('active');
+      }
+    });
+
+    document.getElementById('dismissBannerBtn').addEventListener('click', () => {
+      document.getElementById('largePayloadBanner').classList.add('hidden');
+    });
+
+    // Split-Pane Resizer Drag
+    const splitResizer = document.getElementById('splitResizer');
+    const editorPane = document.getElementById('editorPane');
+    let isResizingSplit = false;
+
+    splitResizer.addEventListener('mousedown', () => {
+      isResizingSplit = true;
+      splitResizer.classList.add('active');
+      document.body.style.cursor = 'col-resize';
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isResizingSplit) return;
+      const newWidth = Math.min(window.innerWidth * 0.65, Math.max(240, e.clientX));
+      editorPane.style.width = `${newWidth}px`;
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (isResizingSplit) {
+        isResizingSplit = false;
+        splitResizer.classList.remove('active');
+        document.body.style.cursor = '';
+      }
+    });
+
+    // 12. EXPORT SVG, PNG & SELF-CONTAINED HTML DOWNLOAD
+    function generateStandaloneSVG() {
+      if (state.nodes.length === 0) return null;
+
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      state.nodes.forEach(n => {
+        minX = Math.min(minX, n.x);
+        minY = Math.min(minY, n.y);
+        maxX = Math.max(maxX, n.x + n.width);
+        maxY = Math.max(maxY, n.y + n.height);
+      });
+
+      const pad = 40;
+      const width = maxX - minX + pad * 2;
+      const height = maxY - minY + pad * 2;
+      const offsetX = -minX + pad;
+      const offsetY = -minY + pad;
+
+      let svgParts = [
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
+        `<rect width="100%" height="100%" fill="#f8fafc"/>`
+      ];
+
+      // Edges
+      state.edges.forEach(edge => {
+        const s = state.nodeMap.get(edge.sourceId);
+        const t = state.nodeMap.get(edge.targetId);
+        if (!s || !t) return;
+        const sx = s.x + s.width + offsetX;
+        const sy = s.y + 31 + (edge.sourceRowIndex + 0.5) * 27.5 + offsetY;
+        const tx = t.x + offsetX;
+        const ty = t.y + t.height / 2 + offsetY;
+        const d = createSmoothStepPath(sx, sy, tx, ty);
+        svgParts.push(`<path d="${d}" fill="none" stroke="#cbd5e1" stroke-width="1.5"/>`);
+      });
+
+      // Nodes
+      state.nodes.forEach(n => {
+        const nx = n.x + offsetX;
+        const ny = n.y + offsetY;
+        svgParts.push(`<g transform="translate(${nx},${ny})">`);
+        svgParts.push(`<rect width="${n.width}" height="${n.height}" rx="9" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>`);
+        svgParts.push(`<path d="M 0 9 Q 0 0 9 0 L ${n.width - 9} 0 Q ${n.width} 0 ${n.width} 9 L ${n.width} 30 L 0 30 Z" fill="${n.theme.bg}"/>`);
+        svgParts.push(`<text x="12" y="19" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="${n.theme.text}">${escapeHtml(n.title)}</text>`);
+
+        n.rows.forEach((r, idx) => {
+          const ry = 30 + idx * 27.5;
+          if (idx > 0) {
+            svgParts.push(`<line x1="0" y1="${ry}" x2="${n.width}" y2="${ry}" stroke="#f1f5f9" stroke-width="1"/>`);
+          }
+          svgParts.push(`<text x="12" y="${ry + 18}" font-family="monospace" font-size="11.5" fill="#475569">${escapeHtml(r.key)}:</text>`);
+          const valColor = r.type === 'number' ? '#d97706' : '#1e293b';
+          const valStr = String(r.value);
+          svgParts.push(`<text x="${n.width - 12}" y="${ry + 18}" text-anchor="end" font-family="monospace" font-size="11.5" font-weight="500" fill="${valColor}">${escapeHtml(valStr)}</text>`);
+        });
+        svgParts.push(`</g>`);
+      });
+
+      svgParts.push(`</svg>`);
+      return { svgString: svgParts.join('\n'), width, height };
+    }
+
+    document.getElementById('exportSvgBtn').addEventListener('click', () => {
+      const res = generateStandaloneSVG();
+      if (!res) return;
+      const blob = new Blob([res.svgString], { type: 'image/svg+xml;charset=utf-8' });
+      triggerDownload(blob, `${getActiveTab().title || 'diagram'}.svg`);
+      showToast('Exported SVG diagram');
+    });
+
+    document.getElementById('exportPngBtn').addEventListener('click', () => {
+      const res = generateStandaloneSVG();
+      if (!res) return;
+      const img = new Image();
+      const svgBlob = new Blob([res.svgString], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+
+      img.onload = () => {
+        const scale = 2; // Retina 2x quality
+        const canvas = document.createElement('canvas');
+        canvas.width = res.width * scale;
+        canvas.height = res.height * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(url);
+
+        canvas.toBlob((pngBlob) => {
+          triggerDownload(pngBlob, `${getActiveTab().title || 'diagram'}.png`);
+          showToast('Exported High-Res PNG');
+        }, 'image/png');
+      };
+      img.src = url;
+    });
+
+    document.getElementById('downloadAppBtn').addEventListener('click', () => {
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      triggerDownload(blob, 'DataDiagram-Local.html');
+      showToast('Saved standalone app HTML file');
+    });
+
+    function triggerDownload(blob, filename) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2400);
+    }
+
+    // 13. INITIALIZE ON WINDOW LOAD
+    window.addEventListener('DOMContentLoaded', () => {
+      const initialTab = getActiveTab();
+      codeEditor.value = initialTab.content;
+      updateFormatUI(initialTab.format);
+      updateLineNumbers();
+      renderTabs();
+      rebuildFromEditor(true);
+
+      // Center the Fruits diagram neatly on first paint
+      setTimeout(() => {
+        fitDiagramToView();
+      }, 60);
+    });
+  </script>
+</body>
+</html>
